@@ -2,7 +2,7 @@
 
 <!-- Screenshots go here. Use a clean phone: no bank, health or government apps, no photos or names. -->
 
-A panel for Android that opens with a swipe or tap at the edge of the screen. It searches apps, shortcuts, contacts, files, events and settings, and carries out what you type. Made for one-handed use on a Samsung S26; needs Android 12 or newer.
+A panel for Android that opens with a swipe or tap at the edge of the screen. It searches apps, shortcuts, contacts, files, events and settings, and carries out what you type. Needs Android 12 or newer.
 
 ## What it does
 
