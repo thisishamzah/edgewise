@@ -4,6 +4,15 @@ A panel for Android that opens with a swipe or tap at the edge of the screen. It
 
 <img src="docs/home.png" width="300" alt="The Edgewise panel: usual, pinned and recent apps close to the thumb, above a search field and keyboard">
 
+## Download
+
+**[Download Edgewise for Android](https://github.com/thisishamzah/edgewise/releases)**: open the newest release and tap the `.apk` file under Assets.
+
+1. Open the file on a phone with Android 12 or newer, and allow your browser to install apps when Android asks.
+2. Open Edgewise and turn on the edge bar. Every other permission is optional; [PRIVACY.md](PRIVACY.md) explains each one.
+
+This is an early version, so expect problems. Updates install over the old version and keep your settings.
+
 ## What it does
 
 - **Search** apps, app shortcuts, contacts, files, calendar events, settings pages, bookmarks and, if you connect it, your Spotify library
