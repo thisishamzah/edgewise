@@ -1,0 +1,8 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent">
+    <LinearLayout android:id="@+id/bar" android:layout_width="match_parent" android:layout_height="52dp" android:layout_gravity="center"
+        android:gravity="center_vertical" android:paddingLeft="18dp" android:paddingRight="18dp" android:background="@drawable/bar">
+        <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_search" android:tint="@color/barText" android:contentDescription="Search" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="12dp"
+            android:text="Search" android:textSize="16sp" android:textColor="@color/barText" />
+    </LinearLayout>
+</FrameLayout>

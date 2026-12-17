@@ -1,0 +1,2 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android" android:minWidth="180dp" android:minHeight="48dp"
+    android:resizeMode="horizontal" android:initialLayout="@layout/widget" android:previewImage="@drawable/ic_search" android:updatePeriodMillis="0" />

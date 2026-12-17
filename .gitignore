@@ -1,0 +1,13 @@
+# Never publish the signing key: whoever has it can make updates that phones accept.
+*.keystore
+*.jks
+*.p12
+signing.env
+
+build/
+*.apk
+*.class
+.gradle/
+.idea/
+local.properties
+.DS_Store

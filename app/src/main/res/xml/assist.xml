@@ -1,0 +1,4 @@
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:sessionService="app.edgewise.AssistSessionService"
+    android:recognitionService="app.edgewise.NoRecognizer"
+    android:supportsAssist="true" />

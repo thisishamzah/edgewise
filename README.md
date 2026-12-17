@@ -1,0 +1,75 @@
+# Edgewise
+
+A panel for Android that opens with a swipe or tap at the edge of the screen. It searches apps, shortcuts, contacts, files, events and settings, and carries out what you type. Made for one-handed use on a Samsung S26; needs Android 12 or newer.
+
+## What it does
+
+- **Search** apps, app shortcuts, contacts, files, calendar events, settings pages, bookmarks and, if you connect it, your Spotify library
+- **Typed actions** in English and Dutch: `remind me to pay rent at 9pm`, `timer 5 min tea`, `call mum`, `train to Utrecht`
+- **Answers**: sums, units, dates, world clock and several currencies at once
+- **Panel** with pinned items, recent apps, what you usually open at this hour, coming events and missed calls
+- **Copied text**: call, navigate, convert or save what you just copied
+- **Tools**: screenshot, screen recorder, flashlight, compass, level, ruler, stopwatch, coin, dice
+- **Bar gestures**, themes, and your own rows, columns and padding
+
+## Privacy
+
+There is no server and no tracking. Edgewise goes online only for currency rates, the names and icons of links you save, and Spotify if you connect it. Contacts, files, calendar, calls, habits and copied text are used on the phone only. Android's own backup may include the settings.
+
+Google Play Protect may block the install, because the app declares notification access (for counts) and accessibility (for screenshots and the Back and Home gestures). Both are optional.
+
+## Building
+
+The build runs on Ubuntu without Gradle or the Android SDK:
+
+```
+sudo apt install aapt apksigner zipalign dalvik-exchange dexdump libandroid-23-java android-sdk-platform-23 libjavassist-java libandroid-json-org-java openjdk-17-jdk zip
+export KOTLIN=/path/to/kotlinc   # version 1.8.22
+./build.sh
+./test.sh
+```
+
+Kotlin must be 1.8: newer libraries contain lambdas that `dx` can't translate. `stubs/make.sh` adds the newer Android methods the app uses to Ubuntu's Android 6 library, and `patch_manifest.py` adds the foreground service type that the older `aapt` doesn't know. The app targets Android 16 (SDK 36).
+
+Raise `VC` and `VN` in `env.sh` for every update.
+
+### Signing
+
+The signing key is not in this repository. Put it somewhere safe and create `signing.env`, which git ignores:
+
+```
+KEYSTORE=/path/to/edgewise.keystore
+KEYSTORE_PASS=...
+```
+
+To make a key of your own: `keytool -genkeypair -keystore edgewise.keystore -alias edgewise -keyalg RSA -keysize 2048 -validity 10000`. An update signed with a different key can't install over an existing copy.
+
+## Tests
+
+`test.sh` runs the logic tests and then `simulate/`, a stand-in for Android that opens every screen on a computer and presses everything. It is no replacement for trying the app on a phone.
+
+## Code
+
+| File | What it does |
+|---|---|
+| `Phrases.kt` | Reads typed actions: finds the time, date and repeat anywhere in a sentence; currency questions, also for several currencies at once |
+| `Habits.kt` | Learns what you usually open at which hour and after what; plain logic, kept in `habits.txt` on the phone |
+| `Toolbox.kt`, `Chance.kt` | The tools: compass, level, ruler, coin, dice and so on, with the arithmetic kept apart |
+| `Recorder.kt` | The screen recorder, saving to Movies/Edgewise |
+| `Fit.kt` | How many rows and columns fit on the screen |
+| `Actions.kt` | Sends reminders, events, notes and timers to the chosen app or calendar |
+| `Tools.kt`, `Search.kt` | Units, dates, world clock, sums; matching and ranking (plain Kotlin, like `Phrases.kt`) |
+| `Index.kt` | Collects apps, shortcuts, contacts, files, events, missed calls and links, and answers searches |
+| `Store.kt` | Saved data, backup and restore |
+| `Net.kt`, `Spotify.kt` | All internet use: currency rates, link names, and the Spotify library (sign-in with PKCE, read only) |
+| `Badges.kt` | Counts waiting notifications per app and chat |
+| `Colours.kt` | The colour wheel and colour suggestions |
+| `Lens.kt` | The different ways to open Google Lens, and passing it a photo |
+| `Keys.kt` | The keyboard inside the full-screen overlay |
+| `EdgeService.kt` | The edge bar, its gestures, and the optional accessibility service for Back, Home and so on |
+| `PanelActivity.kt` | The panel |
+| `Screen.kt`, `MainActivity.kt`, `PageActivity.kt` | Settings: building blocks, home page, all other pages |
+| `Look.kt` | Themes, icons, dialogs |
+| `Entry.kt`, `Reminders.kt` | Assistant role, tile, widget, sharing; reminders kept in the app |
+
+Patterns must also compile in ICU, the engine Android uses. Never start a character class with a colon (`[:.]`): ICU may read it as a property name.

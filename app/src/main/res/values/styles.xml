@@ -1,0 +1,16 @@
+<resources>
+    <style name="Main" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#2E6250</item>
+    </style>
+    <style name="Panel" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#2E6250</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+    <color name="bar">#F2F1EE</color>
+    <color name="barText">#5D5E61</color>
+</resources>
