@@ -2,6 +2,8 @@
 
 A panel for Android that opens with a swipe or tap at the edge of the screen. It searches apps, shortcuts, contacts, files, events and settings, and carries out what you type. Needs Android 12 or newer.
 
+<img src="docs/home.png" width="300" alt="The Edgewise panel: usual, pinned and recent apps close to the thumb, above a search field and keyboard">
+
 ## What it does
 
 - **Search** apps, app shortcuts, contacts, files, calendar events, settings pages, bookmarks and, if you connect it, your Spotify library
