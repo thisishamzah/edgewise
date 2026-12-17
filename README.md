@@ -1,7 +1,5 @@
 # Edgewise
 
-<!-- Screenshots go here. Use a clean phone: no bank, health or government apps, no photos or names. -->
-
 A panel for Android that opens with a swipe or tap at the edge of the screen. It searches apps, shortcuts, contacts, files, events and settings, and carries out what you type. Needs Android 12 or newer.
 
 ## What it does
@@ -13,6 +11,16 @@ A panel for Android that opens with a swipe or tap at the edge of the screen. It
 - **Copied text**: call, navigate, convert or save what you just copied
 - **Tools**: screenshot, screen recorder, flashlight, compass, level, ruler, stopwatch, coin, dice
 - **Bar gestures**, themes, and your own rows, columns and padding
+
+## Screenshots
+
+| Type a trip | Convert money | Use a tool |
+|---|---|---|
+| <img src="docs/trip.png" width="250" alt="Typing 'train to utrecht' offers public transport in Google Maps"> | <img src="docs/currency.png" width="250" alt="Typing '100 euro to dollar' shows the amount in US dollars"> | <img src="docs/tools.png" width="250" alt="Searching 'tool' lists internet, level, dice, ruler and more"> |
+
+| Choose what the panel shows | Fit it to one hand |
+|---|---|
+| <img src="docs/panel.png" width="250" alt="Panel settings: style, keyboard, darkness, notification counts"> | <img src="docs/space.png" width="250" alt="Space settings: padding on either side, key height, row spacing"> |
 
 ## Privacy
 
