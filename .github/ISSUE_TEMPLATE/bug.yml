@@ -1,0 +1,21 @@
+name: Something doesn't work
+description: Report a problem with Edgewise
+body:
+  - type: markdown
+    attributes:
+      value: Screenshots can show contacts, apps and messages. Check them before you attach them. Report security problems privately through the Security tab.
+  - type: input
+    id: version
+    attributes: { label: Edgewise version, placeholder: "2.13" }
+    validations: { required: true }
+  - type: input
+    id: phone
+    attributes: { label: "Phone and Android version", placeholder: "Samsung S26, Android 16" }
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes: { label: "What happens, and what did you expect?" }
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes: { label: "How can it be repeated?" }

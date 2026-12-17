@@ -1,5 +1,7 @@
 # Edgewise
 
+<!-- Screenshots go here. Use a clean phone: no bank, health or government apps, no photos or names. -->
+
 A panel for Android that opens with a swipe or tap at the edge of the screen. It searches apps, shortcuts, contacts, files, events and settings, and carries out what you type. Made for one-handed use on a Samsung S26; needs Android 12 or newer.
 
 ## What it does
@@ -14,7 +16,7 @@ A panel for Android that opens with a swipe or tap at the edge of the screen. It
 
 ## Privacy
 
-There is no server and no tracking. Edgewise goes online only for currency rates, the names and icons of links you save, and Spotify if you connect it. Contacts, files, calendar, calls, habits and copied text are used on the phone only. Android's own backup may include the settings.
+There is no server and no tracking. Edgewise goes online only for currency rates, the names and icons of links and search engines, and Spotify if you connect it. Contacts, files, calendar, calls, habits and copied text stay on the phone, unless you include them in a backup or open another app with them. [PRIVACY.md](PRIVACY.md) lists every connection and permission.
 
 Google Play Protect may block the install, because the app declares notification access (for counts) and accessibility (for screenshots and the Back and Home gestures). Both are optional.
 
@@ -73,3 +75,15 @@ To make a key of your own: `keytool -genkeypair -keystore edgewise.keystore -ali
 | `Entry.kt`, `Reminders.kt` | Assistant role, tile, widget, sharing; reminders kept in the app |
 
 Patterns must also compile in ICU, the engine Android uses. Never start a character class with a colon (`[:.]`): ICU may read it as a property name.
+
+## Status
+
+A personal project, written largely with AI. It is tested on one phone and on a simulated one, so expect rough edges elsewhere. Bug reports are welcome.
+
+The idea of an edge panel with universal search comes from Sesame Search & Shortcuts, and [Quick Search](https://github.com/teja2495/quick-search) inspired several features.
+
+## Licence
+
+Edgewise is free software under the [GNU General Public License, version 3](LICENSE). You may use, study, share and change it; if you distribute a changed version, its source must be available under the same licence. It comes without any warranty. [THIRD_PARTY.md](THIRD_PARTY.md) lists what it uses from others.
+
+Edgewise is not affiliated with Samsung, Google, Spotify or any other company whose app or service it can open.

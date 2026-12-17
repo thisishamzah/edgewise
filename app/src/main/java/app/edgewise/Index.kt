@@ -866,7 +866,7 @@ class Index(private val app: App) {
         val out = ArrayList<Item>()
         for (f in found) when (f.what) {
             Copied.What.PHONE -> Dial.parse(f.text)?.let { n -> out += part("contacts").firstOrNull { p -> p.phones.any { Dial.matches(n.digits, it) } } ?: dial(n) }
-            Copied.What.LINK -> out += Item("clip:${f.text}", "Open ${hostOf(f.text).removePrefix("www.")}", f.text, Kind.ANSWER, icon = { siteIcon(f.text, hostOf(f.text)) }, launch = { open(it, f.text) })
+            Copied.What.LINK -> out += Item("clip:${f.text}", "Open ${hostOf(f.text).removePrefix("www.")}", f.text, Kind.ANSWER, icon = { siteIcon(f.text, hostOf(f.text), online = false) }, launch = { open(it, f.text) })
                 .also { it.quick = listOf(small("keep", f.text, "Save link", R.drawable.ic_bookmark) { c -> c.startActivity(MainActivity.show(c, "linkUrl", f.text)) }) }
             Copied.What.MAIL -> out += Item("clip:${f.text}", "Email ${f.text}", "Email", Kind.ANSWER, icon = { icons.glyph(R.drawable.ic_mail) }, launch = { it.startActivity(Intent(Intent.ACTION_SENDTO, Uri.fromParts("mailto", f.text, null)).fresh()) })
             Copied.What.PLACE -> out += command(Command.Navigate(f.text))
@@ -982,11 +982,12 @@ class Index(private val app: App) {
     fun engineNames(): List<String> = engineList.filter { it.pkg == null || isInstalled(it.pkg) }.map { it.name }
     fun defaultEngines(): Set<String> = defaultEngines
 
-    /** The icon of the app that opens this site, or else the site's own icon, or else its first letter. Worker thread only. */
-    private fun siteIcon(url: String, name: String): Drawable {
+    /** The icon of the app that opens this site, or else the site's own icon, or else its first letter. Worker thread only. Fetching an icon tells Google the site's name, so that is only for sites the user added. */
+    private fun siteIcon(url: String, name: String, online: Boolean = true): Drawable {
         val host = Uri.parse(url.replace("%s", "")).host ?: return icons.link(Link("", name, url))
         val owner = (handlers("https://$host/") + handlers(url.replace("%s", "a")) - handlers("https://example.com/")).firstOrNull()
         if (owner != null) return pm.getApplicationIcon(owner)
+        if (!online) return icons.link(Link("", name, url))
         return icons.cover("https://www.google.com/s2/favicons?sz=128&domain=$host") { null } ?: icons.link(Link("", name, url)).also { it.level = IconLoader.TEMPORARY }
     }
 

@@ -727,7 +727,7 @@ open class PageActivity : Screen() {
 
     private fun money() {
         group()
-        toggle("Internet use", "For rates, link names and your Spotify library. Amounts you type never leave your phone.", store.online) { store.online = it; if (it) Net.rates(edgewise) { redraw() } }
+        toggle("Internet use", "For rates, link names and icons, and your Spotify library. Amounts you type never leave your phone.", store.online) { store.online = it; if (it) Net.rates(edgewise) { redraw() } }
         val mine = store.currencies
         group("Show amounts in")
         mine.forEachIndexed { n, code ->
@@ -835,7 +835,9 @@ open class PageActivity : Screen() {
         row("Forget my habits", "Clears what you use most, what is usual at which hour, and your recent searches") {
             look.show(look.dialog(this).setTitle("Forget your habits?").setMessage("Pins, aliases, notes and links stay.").setPositiveButton("Forget") { _, _ -> store.forgetHabits(); idx.forgetHabits(); say("Habits forgotten") }.setNegativeButton("Cancel", null))
         }
-        note("Edgewise has no server and sends nothing to its maker. If Google backup is on, Android may include your settings, notes and habits in your own phone backup; your Spotify sign-in is left out. Edgewise only goes online for currency rates, the names of links you save, and your Spotify library if you connect it. You can turn all of that off under Currency.")
+        note("Edgewise has no server and sends nothing to its maker. If Google backup is on, Android may include your settings, notes and habits in your own phone backup; your Spotify sign-in is left out. Edgewise only goes online for currency rates, the names and icons of links and search engines you use, and your Spotify library if you connect it. Site icons come from Google, which then sees the site's name. You can turn all of that off under Currency.")
+        group("About")
+        note("Edgewise is free software under the GNU General Public License, version 3. It comes without any warranty. It includes the Kotlin standard library, under the Apache License 2.0.")
     }
 
     private fun help() {

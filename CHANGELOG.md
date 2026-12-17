@@ -1,0 +1,34 @@
+# Changelog
+
+## 2.13
+- Copying a link no longer fetches that site's icon, which told Google the site's name
+- Privacy text also mentions site icons; licence added
+
+## 2.12
+- Adjustable padding for one-handed use, also for the keyboard and All apps
+
+## 2.11
+- Tools: screenshot, screen recorder, flashlight, compass, level, ruler, stopwatch, coin, dice, random number and more
+- Key height, row spacing, and a keyboard that waits for a tap
+- Pinned apps no longer appear again under recent apps
+
+## 2.10
+- Rows, columns and number of items per section, up to what fits on the screen
+
+## 2.9
+- "Usual for now": suggestions learned from the time of day
+- Actions for copied text
+- Public transport, cycling and walking in Google Maps
+
+## 2.8
+- Faster search and far less work in the background
+- Fixed a crash with saved typed actions, and percentages such as `100-10%`
+
+## 2.7
+- Several currencies at once, calendar ranges, and settings per app
+
+## 2.6
+- Tap the bar to open the panel; opens Google Lens directly
+
+## 2.5 and earlier
+- Edge bar, full-screen panel, search, typed actions, aliases, Spotify library, themes, built-in keyboard and notification counts
