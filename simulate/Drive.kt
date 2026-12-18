@@ -135,7 +135,7 @@ fun main(args: Array<String>) {
         for (n in 8..12) Sim.used.add(arrayOf("com.x.app$n", t - (20 - n) * 60_000L)); Sim.used.sortBy { it[1] as Long }
         app.index.forgetHabits(); settle(app.index); run { val f = Index::class.java.getDeclaredField("learning"); f.isAccessible = true; f.set(app.index, Habits()); Index::class.java.getDeclaredField("savedAt").apply { isAccessible = true }.setLong(app.index, 0L) }; app.index.refresh(); settle(app.index)
         val s = app.index.suggested(4, emptySet()).map { it.title }; println("suggested: $s"); want("what belongs to this hour comes first", s.firstOrNull(), "App 5"); want("not what belongs to tonight", "App 6" in s, false)
-        p = panel(); want("row is there", "Usual for now" in texts(p), true)
+        st.noDoubles = true; p = panel(); want("row is there", "Usual for now" in texts(p), true)
         fun lines(q: PanelActivity) = (PanelActivity::class.java.getDeclaredField("content").apply { isAccessible = true }.get(q) as ViewGroup).let { c -> (0 until c.childCount).count { c.getChildAt(it).javaClass == View::class.java } }
         st.pins = listOf(app.index.apps[20].key); want("line under the usual row and under the pins", lines(panel()), 2); st.fieldTop = true; want("also with the field on top", lines(panel()), 2); st.fieldTop = false
         run {
@@ -152,7 +152,7 @@ fun main(args: Array<String>) {
             st.prefs.edit().apply { for (s in listOf("usual", "pin", "recent")) for (k in listOf("Cols", "Rows", "Items")) remove(s + k) }.apply(); st.showPins = true; st.showNow = true; st.pins = listOf(app.index.apps[20].key)
         }
         st.showPins = false; want("one line without pins", lines(panel()), 1); st.showPins = true; st.showNow = false; want("no extra line when off", lines(panel()), 1); st.showNow = true; st.pins = emptyList(); val keys = PanelActivity::class.java.getDeclaredField("now").apply { isAccessible = true }.get(p) as List<*>; want("not doubled with the latest apps", keys.any { k -> app.index.recents(4).any { it.key == k } }, false)
-        st.pins = listOf(app.index.suggested(1, emptySet()).first().key); p = panel(); want("pinned isn't suggested too", (PanelActivity::class.java.getDeclaredField("now").apply { isAccessible = true }.get(p) as List<*>).contains(st.pins[0]), false)
+        st.pins = listOf(app.index.suggested(1, emptySet()).first().key); p = panel(); st.noDoubles = true; want("pinned isn't suggested too", (PanelActivity::class.java.getDeclaredField("now").apply { isAccessible = true }.get(p) as List<*>).contains(st.pins[0]), false)
         val again = Habits.read(java.io.File(app.filesDir, "habits.txt").readText()); want("saved on the phone", again.size >= 3, true); val before = again.until; app.index.refresh(); settle(app.index); want("nothing counted twice", app.index.suggested(4, emptySet()).map { it.title }, s)
         st.showNow = false; want("switched off", "Usual for now" in texts(panel()), false); st.showNow = true; app.index.forgetHabits(); settle(app.index); app.index.refresh(); settle(app.index); want("forgotten stays forgotten", app.index.suggested(4, emptySet()).size, 0)
         Sim.used.clear(); st.cols = 5
@@ -204,6 +204,23 @@ fun main(args: Array<String>) {
         Sim.ops.clear(); run { val f = Index::class.java.getDeclaredField("loadedAt"); f.isAccessible = true; (f.get(app.index) as HashMap<String, Long>)["files"] = -999999L }; app.index.refresh(); settle(app.index); want("no new file, no reading", Sim.ops["query"], null)
         Sim.deny.add("perm"); app.index.refresh(); settle(app.index); want("permission taken away", app.index.items.count { it.kind == Kind.CONTACT }, 0); Sim.deny.clear(); app.index.refresh(); settle(app.index); want("and given back", app.index.items.count { it.kind == Kind.CONTACT } > 0, true)
         want("find by key", app.index[app.index.items.last().key]?.key, app.index.items.last().key)
+    }
+    guard("remove from the panel") {
+        fun want(what: String, got: Any?, w: Any?) { if (got == w) println("remove ok $what") else problems["remove $what: wanted $w got $got"] = "remove" }
+        settle(app.index); st.showEvents = true; st.showAllDay = true; st.aheadHours = 72; st.aheadMax = 20; st.dismissed = emptySet(); st.hidden = emptySet(); st.offCalendars = emptySet(); app.index.refreshEvents(); settle(app.index)
+        fun titles(p: PanelActivity) = all(root(p)).filterIsInstance<android.widget.TextView>().map { it.text.toString() }
+        fun row(p: PanelActivity, t: String) = all(root(p)).first { Sim.s(it)["cd"]?.toString()?.startsWith(t) == true && it is android.widget.LinearLayout }
+        fun touch(v: View, a: Int, x: Float) { val e = Sim.fresh(android.view.MotionEvent::class.java) as android.view.MotionEvent; Sim.s(e)["getActionMasked"] = a; Sim.s(e)["getRawX"] = x; Sim.s(e)["getRawY"] = 500f; (Sim.s(v)["setOnTouchListener"] as View.OnTouchListener).onTouch(v, e) }
+        val first = app.index.upcoming().map { it.title }; println("coming up: $first"); want("events on the panel", first.size >= 2, true)
+        var p = panel(); val a = app.index.upcoming()[0]; press(all(root(p)).first { Sim.s(it)["cd"] == "Remove ${a.title}" }, "cross"); quick(); want("cross removes", a.key in app.index.upcoming().map { it.key }, false); want("only that one", app.index.upcoming().size, first.size - 1)
+        p = panel(); val b = app.index.upcoming()[0]; val v = row(p, b.title); Sim.s(v)["width"] = 900
+        touch(v, 0, 500f); touch(v, 2, 560f); touch(v, 1, 560f); quick(); want("short swipe stays", b.key in app.index.upcoming().map { it.key }, true)
+        touch(v, 0, 500f); for (x in listOf(530f, 620f, 760f, 900f)) touch(v, 2, x); touch(v, 1, 900f); quick(); want("swipe removes", b.key in app.index.upcoming().map { it.key }, false)
+        want("still in search", app.index.search(b.title).any { it.title == b.title }, true)
+        Sim.started.clear(); p = panel(); val c = app.index.upcoming().firstOrNull(); if (c != null) { val w = row(p, c.title); touch(w, 0, 500f); touch(w, 1, 500f); (Sim.s(w)["setOnClickListener"] as View.OnClickListener).onClick(w); want("tap still opens", Sim.started.isNotEmpty(), true) }
+        want("bring back", run { st.dismissed = emptySet(); app.index.upcoming().map { it.title } }, first)
+        st.below = "recent"; st.showPins = true; st.noDoubles = false; val keep = st.pins; st.pins = app.index.recents(2).map { it.key }; val shown = PanelActivity::class.java.getDeclaredMethod("visibleKeys").apply { isAccessible = true }.invoke(panel()) as List<String>
+        println("recent row: pins ${st.pins}, recents ${app.index.recents(4).map { it.key }}, below ${st.below} ${st.recent.size}, counts ${st.pins.map { k -> shown.count { it.startsWith(k) } }}"); want("pinned apps also in recent", st.pins.all { k -> shown.count { it.startsWith(k) } >= 2 }, true); st.pins = keep; st.aheadHours = 24; st.aheadMax = 3
     }
     guard("calendar ranges") {
         val t1 = System.currentTimeMillis(); settle(app.index); println("waited ${System.currentTimeMillis() - t1} ms for earlier loading")

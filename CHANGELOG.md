@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.14
+- Remove a missed call or event from the panel with a sideways swipe or its cross. It stays in your calendar and call log; bring it back under Calendar.
+- Recent apps show your latest apps as they are, also when they are pinned or usual for now. "Show everything once" brings back the old way.
+
 ## 2.13
 - Copying a link no longer fetches that site's icon, which told Google the site's name
 - Privacy text also mentions site icons; licence added

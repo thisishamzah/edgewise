@@ -673,7 +673,7 @@ class Index(private val app: App) {
         }
     }
 
-    fun missed(): List<Item> { val off = app.store.hidden; return part("calls").filter { it.key !in off }.take(3) }
+    fun missed(): List<Item> { val off = app.store.hidden + app.store.dismissed; return part("calls").filter { it.key !in off }.take(3) }
 
     private fun bookmarks(): List<Item> = app.store.bookmarks.map { (name, url) ->
         Item("bm:$url", name, hostOf(url), Kind.BOOKMARK, icon = { icons.glyph(R.drawable.ic_bookmark) }, launch = { open(it, url) })
@@ -798,7 +798,7 @@ class Index(private val app: App) {
     fun upcoming(): List<Item> {
         val now = System.currentTimeMillis()
         val s = app.store
-        val off = s.hidden
+        val off = s.hidden + s.dismissed
         return (part("events") + part("notes")).filter { it.at > 0 && it.until > now && it.at < Agenda.panelEnd(now, s.aheadHours) && it.key !in off &&
             if (it.kind == Kind.EVENT) s.showEvents && (s.showAllDay || !it.allDay) else s.showReminders }.sortedBy { it.at }.take(s.aheadMax)
     }

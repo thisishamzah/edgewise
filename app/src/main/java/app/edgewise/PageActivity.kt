@@ -176,7 +176,7 @@ open class PageActivity : Screen() {
         }
         slider("Space between rows", 0, 16, store.airDp, "") { store.airDp = it }
         toggle("Section names", "Such as Pinned and Usual for now", store.headings) { store.headings = it }
-        toggle("Show everything once", "Leaves pinned items out of the recent ones", store.noDoubles) { store.noDoubles = it }
+        toggle("Show everything once", "Leaves pinned and usual apps out of the recent ones. Off shows your latest apps as they are.", store.noDoubles) { store.noDoubles = it }
         button("Try the panel") { tryPanel() }
     }
 
@@ -641,6 +641,8 @@ open class PageActivity : Screen() {
         choice("How far ahead", "Also for reminders kept in Edgewise", ahead, store.aheadHours) { store.aheadHours = it; idx.refreshEvents() }
         slider("Show at most", 1, 20, store.aheadMax, "") { store.aheadMax = it }
         toggle("All-day events", "Birthdays, holidays and trips", store.showAllDay) { store.showAllDay = it }
+        note("Swipe an event or missed call sideways, or tap its cross, to take it off the panel. It stays in your calendar and call log.")
+        if (store.dismissed.isNotEmpty()) row("Bring back removed items", "${store.dismissed.size} taken off the panel") { store.dismissed = emptySet(); say("They're back"); redraw() }
         group("Events in search")
         toggle("Show events in search", null, Kind.EVENT.name !in store.offTypes) { store.offTypes = flip(store.offTypes, Kind.EVENT.name, !it) }
         choice("Which events", "A repeating event shows once, with its next date", listOf(3 to "Next 3 days", 7 to "Next week", 14 to "Next 2 weeks", 31 to "Next month", 92 to "Next 3 months", Agenda.FUTURE to "All future events", Agenda.ALL to "All events, past ones too"), store.eventDays) {

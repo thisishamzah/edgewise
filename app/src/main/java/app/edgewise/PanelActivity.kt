@@ -533,7 +533,7 @@ class PanelActivity : Activity(), Asker {
         val suggested = suggested()
         val lower = below(pins)
         val blocks = ArrayList<() -> Unit>()
-        fun rows(title: String, list: List<Item>) { if (list.isNotEmpty()) blocks += { section(title); list.forEach { content.addView(resultRow(it, false)) } } }
+        fun rows(title: String, list: List<Item>) { if (list.isNotEmpty()) blocks += { section(title); list.forEach { content.addView(removable(resultRow(it, false), it)) } } }
         rows("Missed calls", if (st.showMissed) edgewise.index.missed() else emptyList())
         rows("Coming up", edgewise.index.upcoming())
         if (clip.isNotEmpty()) blocks += { copied() }
@@ -581,7 +581,7 @@ class PanelActivity : Activity(), Asker {
     /** What you usually open around now, leaving out what is on screen anyway: your pins and the apps you opened last. */
     private fun suggested(): List<Item> {
         val st = edgewise.store
-        if (now.isEmpty()) now = edgewise.index.suggested(count("usual"), (if (st.showPins) st.pins.toSet() else emptySet()) + (if (st.below == "recent") latest(cols("recent")).map { it.key } else emptyList())).map { it.key }
+        if (now.isEmpty()) now = edgewise.index.suggested(count("usual"), if (!st.noDoubles) emptySet() else (if (st.showPins) st.pins.toSet() else emptySet()) + (if (st.below == "recent") latest(cols("recent")).map { it.key } else emptyList())).map { it.key }
         return if (st.showNow) now.mapNotNull { edgewise.index[it] } else emptyList()
     }
 
@@ -595,8 +595,8 @@ class PanelActivity : Activity(), Asker {
     private fun below(pins: List<Item>): List<Item> {
         val st = edgewise.store
         return when (st.below) {
-            "recent" -> { val c = cols("recent"); latest(count("recent") + now.size).let { r -> r.take(c) + r.drop(c).filter { it.key !in now } }.take(count("recent")) }
-            "often" -> often(pins).filter { it.key !in now }
+            "recent" -> if (!st.noDoubles) latest(count("recent")) else { val c = cols("recent"); latest(count("recent") + now.size).let { r -> r.take(c) + r.drop(c).filter { it.key !in now } }.take(count("recent")) }
+            "often" -> often(pins).filter { !st.noDoubles || it.key !in now }
             else -> emptyList()
         }
     }
@@ -789,6 +789,48 @@ class PanelActivity : Activity(), Asker {
         }
         wire(v, i)
         return v
+    }
+
+    /** A cross at the end, and a sideways swipe, take a missed call or event off the panel. */
+    private fun removable(v: View, i: Item): View {
+        val row = v as LinearLayout
+        row.addView(button(R.drawable.ic_close, "Remove ${i.title}") { remove(row, i, 1f) })
+        var x0 = 0f
+        var y0 = 0f
+        var sliding = false
+        row.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { x0 = e.rawX; y0 = e.rawY; sliding = false; false }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = e.rawX - x0
+                    if (!sliding && kotlin.math.abs(dx) > look.dp(16) && kotlin.math.abs(dx) > 2 * kotlin.math.abs(e.rawY - y0)) {
+                        sliding = true
+                        row.parent?.requestDisallowInterceptTouchEvent(true) // the list may no longer scroll instead
+                        row.cancelLongPress()
+                        row.isPressed = false
+                    }
+                    if (sliding) { row.translationX = dx; row.alpha = 1f - minOf(1f, kotlin.math.abs(dx) / row.width.coerceAtLeast(1)) }
+                    sliding
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (!sliding) false
+                    else {
+                        val dx = e.rawX - x0
+                        if (e.actionMasked == MotionEvent.ACTION_UP && kotlin.math.abs(dx) > row.width * 0.3f) remove(row, i, if (dx < 0) -1f else 1f)
+                        else row.animate().translationX(0f).alpha(1f).setDuration(150).start()
+                        sliding = false
+                        true
+                    }
+                }
+                else -> sliding
+            }
+        }
+        return row
+    }
+
+    private fun remove(row: View, i: Item, way: Float) {
+        edgewise.store.dismiss(i.key)
+        row.animate().translationX(way * row.width.coerceAtLeast(look.dp(300))).alpha(0f).setDuration(180).withEndAction { if (!isFinishing) render(keepScroll = true) }.start()
     }
 
     private fun wire(v: View, i: Item) {

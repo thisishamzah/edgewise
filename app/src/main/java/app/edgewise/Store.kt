@@ -74,7 +74,7 @@ class Store(ctx: Context) {
     var airDp by Num("airDp", 5)
     var headings by Bool("headings", false)
     /** Leave pinned items out of the recent ones. */
-    var noDoubles by Bool("noDoubles", true)
+    var noDoubles by Bool("noDoubles2", false)
     var keyDp by Num("keyDp", 50)
     /** "now": the keyboard shows when the panel opens, "tap": when the search field is touched. */
     var keysWhen by Text("keysWhen", "now")
@@ -244,6 +244,11 @@ class Store(ctx: Context) {
     var pins: List<String>
         get() = strings("pins")
         set(v) = prefs.edit().putString("pins", JSONArray(v).toString()).apply()
+    /** Events and missed calls taken off the panel. They stay in search and in their own apps. The newest few hundred are kept. */
+    var dismissed: Set<String>
+        get() = strings("dismissed").toSet()
+        set(v) = prefs.edit().putString("dismissed", JSONArray(v.toList().takeLast(300)).toString()).apply()
+    fun dismiss(key: String) { dismissed = (strings("dismissed") - key + key).toSet() }
     var hidden: Set<String>
         get() = strings("hidden").toSet()
         set(v) = prefs.edit().putString("hidden", JSONArray(v.toList()).toString()).apply()
