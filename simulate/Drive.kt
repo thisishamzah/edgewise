@@ -205,6 +205,24 @@ fun main(args: Array<String>) {
         Sim.deny.add("perm"); app.index.refresh(); settle(app.index); want("permission taken away", app.index.items.count { it.kind == Kind.CONTACT }, 0); Sim.deny.clear(); app.index.refresh(); settle(app.index); want("and given back", app.index.items.count { it.kind == Kind.CONTACT } > 0, true)
         want("find by key", app.index[app.index.items.last().key]?.key, app.index.items.last().key)
     }
+    guard("settings search") {
+        fun want(what: String, got: Any?, w: Any?) { if (got == w) println("find ok $what") else problems["find $what: wanted $w got $got"] = "find" }
+        settle(app.index)
+        fun rows(m: MainActivity) = all(root(m)).filter { it is android.widget.LinearLayout && Sim.s(it)["tag"] is String && it.hasOnClickListeners() }.map { r -> r to all(r).filterIsInstance<android.widget.TextView>().map { it.text.toString() } }
+        val m = main(); val field = all(root(m)).filterIsInstance<android.widget.EditText>().first()
+        field.setText("missed calls"); quick(); val found = rows(m).filter { it.second.first() == "Missed calls" }
+        println("results for missed calls: " + found.map { it.second.drop(1) }); want("shows each place", found.size >= 2, true); want("each says where", found.map { it.second[1].lines().first() }.distinct().size, found.size)
+        want("shows its value", found.all { r -> r.second.any { it == "On" || it == "Off" } }, true)
+        field.setText("calendar"); quick(); want("pages can be found", rows(m).any { it.second.getOrNull(1) == "Settings page" }, true)
+        field.setText("zzqx"); quick(); want("nothing for nonsense", rows(m).size, 0)
+        field.setText("padding"); quick(); val hit = rows(m).first { it.second.first().startsWith("Padding away") }; println("padding: ${hit.second}")
+        Sim.lastStarted = null; (Sim.s(hit.first)["setOnClickListener"] as View.OnClickListener).onClick(hit.first); val i = Sim.lastStarted as Intent
+        want("opens with the setting", i.getStringExtra("find"), "Padding away from your thumb"); want("and its heading", i.getStringExtra("section"), "Space")
+        val p = PageActivity(); Sim.s(p)["intent"] = i; create(p); life(p, "onResume"); quick()
+        val marked = all(root(p)).filter { Sim.s(it)["setForeground"] != null || Sim.s(it)["foreground"] != null }.map { Sim.s(it)["tag"] }; want("the right row is marked", marked, listOf("Padding away from your thumb"))
+        field.setText("upcoming events"); quick(); val two = rows(m).filter { it.second.first() == "Upcoming events" }; for (r in two) { Sim.lastStarted = null; (Sim.s(r.first)["setOnClickListener"] as View.OnClickListener).onClick(r.first); val j = Sim.lastStarted as Intent
+            val q = PageActivity(); Sim.s(q)["intent"] = j; create(q); life(q, "onResume"); quick(); want("same name, page ${j.getStringExtra("page")}", all(root(q)).count { Sim.s(it)["setForeground"] != null && Sim.s(it)["tag"] == "Upcoming events" }, 1) }
+    }
     guard("remove from the panel") {
         fun want(what: String, got: Any?, w: Any?) { if (got == w) println("remove ok $what") else problems["remove $what: wanted $w got $got"] = "remove" }
         settle(app.index); st.showEvents = true; st.showAllDay = true; st.aheadHours = 72; st.aheadMax = 20; st.dismissed = emptySet(); st.hidden = emptySet(); st.offCalendars = emptySet(); app.index.refreshEvents(); settle(app.index)

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.15
+- Settings search says where each setting is (page and heading), shows its current value, and finds whole pages
+- Opening a result scrolls to the setting and frames it for a few seconds, also when the same name is used on several pages
+
 ## 2.14
 - Remove a missed call or event from the panel with a sideways swipe or its cross. It stays in your calendar and call log; bring it back under Calendar.
 - Recent apps show your latest apps as they are, also when they are pinned or usual for now. "Show everything once" brings back the old way.

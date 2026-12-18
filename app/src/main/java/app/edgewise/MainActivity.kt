@@ -44,15 +44,28 @@ class MainActivity : PageActivity() {
 
     private fun find(typed: String) {
         val q = Search.norm(typed)
-        val hits = all.map { it to maxOf(Search.score(q, Search.Text(it.title, titleOf(it.page) + " " + it.detail)), if (q.length > 2 && Search.norm(it.detail).contains(q)) 30.0 else 0.0) }
-            .filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }.take(25)
+        // The name counts most, then the page and heading it is under, then its description.
+        val hits = all.map { f ->
+            val name = Search.score(q, Search.Text(f.title, ""))
+            f to maxOf(if (name > 0) name + 10 else 0.0, Search.score(q, Search.Text(f.title, where(f) + " " + f.section)), if (q.length > 2 && Search.norm(f.detail).contains(q)) 30.0 else 0.0) * (if (f.value == "page") 1.1 else 1.0)
+        }.filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }.take(30)
         val apps = idx.apps.map { it to Search.score(q, it.text) }.filter { it.second >= 60 }.sortedByDescending { it.second }.map { it.first }.take(5)
         if (hits.isNotEmpty()) group("Settings")
-        for (h in hits) row(h.title, "In " + (idx.homeOf(h.page)?.title ?: titleOf(h.page))) { startActivity(open(this, h.page).putExtra("find", h.title)) }
+        val twice = hits.groupingBy { it.title }.eachCount()
+        for (h in hits) {
+            if (h.value == "page") { row(h.title, "Settings page", 0, null) { startActivity(open(this, h.page)) }; continue }
+            val path = where(h) + if (h.section.isNotEmpty() && h.section != h.title) " \u203a " + h.section else ""
+            // A description tells apart settings with the same name, and says what an unfamiliar one does.
+            val about = h.detail.takeIf { it.isNotEmpty() && (twice.getValue(h.title) > 1 || it.length < 90) }?.let { "\n" + it.take(110) + if (it.length > 110) "..." else "" } ?: ""
+            row(h.title, path + about, 0, h.value.takeIf { it.isNotEmpty() && it.length < 24 }) { startActivity(open(this, h.page).putExtra("find", h.title).putExtra("section", h.section)) }
+        }
         if (apps.isNotEmpty()) group("Apps")
         for (a in apps) item(a, "Its settings, shortcuts and aliases") { startActivity(open(this, "app", a.pkg).putExtra("key", a.key)) }
         if (hits.isEmpty() && apps.isEmpty()) note("No setting matches \"$typed\".")
     }
+
+    /** The page a setting is on, as you would find it: a feature's settings live with its app. */
+    private fun where(f: Found) = idx.homeOf(f.page)?.title ?: titleOf(f.page)
 
     private fun home() {
         if (edgewise.crashFile.exists()) {

@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
@@ -34,7 +35,12 @@ abstract class Screen : Activity() {
 
     /** While set, drawing a page only lists its settings here instead of showing them. Used by settings search. */
     protected var collecting: MutableList<Found>? = null
-    protected class Found(val title: String, val detail: String, val page: String)
+    /** [section] is the heading the setting is under, [value] what it is set to now. */
+    protected class Found(val title: String, val detail: String, val page: String, val section: String = "", var value: String = "")
+    /** The heading of the group being drawn, so settings search can say where a setting is. */
+    protected var section = ""
+    /** Every setting on screen with its heading, to find the right one when the same name is used twice. */
+    private val placed = ArrayList<Triple<String, String, View>>()
     protected open val pageName = ""
 
     protected abstract val heading: String
@@ -75,6 +81,8 @@ abstract class Screen : Activity() {
         val y = scroll.scrollY
         body.removeAllViews()
         group = null
+        section = ""
+        placed.clear()
         val top = LinearLayout(this)
         top.setGravity(Gravity.CENTER_VERTICAL)
         if (this !is MainActivity) {
@@ -97,16 +105,30 @@ abstract class Screen : Activity() {
         scroll.post { scroll.scrollTo(0, y); pointOut() }
     }
 
-    /** After arriving from settings search, brings the setting into view and blinks it. */
+    /** After arriving from settings search, scrolls the setting into view and marks it for a few seconds. */
     private fun pointOut() {
         val want = intent.getStringExtra("find") ?: return
-        val v: View = body.findViewWithTag(want) ?: return
+        val under = intent.getStringExtra("section")
+        val v = placed.firstOrNull { it.second == want && it.first == under }?.third ?: placed.firstOrNull { it.second == want }?.third ?: return
         intent.removeExtra("find")
+        intent.removeExtra("section")
         val r = android.graphics.Rect()
         v.getDrawingRect(r)
-        body.offsetDescendantRectToMyCoords(v, r)
-        scroll.scrollTo(0, (r.top - scroll.height / 3).coerceAtLeast(0))
-        v.animate().alpha(.25f).setDuration(220).withEndAction { v.animate().alpha(1f).setDuration(220).withEndAction { v.animate().alpha(.25f).setDuration(220).withEndAction { v.animate().alpha(1f).setDuration(260).start() }.start() }.start() }.start()
+        (v.parent as? View)?.let { body.offsetDescendantRectToMyCoords(v, r) }
+        scroll.smoothScrollTo(0, (r.top - scroll.height / 3).coerceAtLeast(0))
+        mark(v)
+    }
+
+    /** A coloured frame that stays a moment and then fades. */
+    private fun mark(v: View) {
+        val ring = GradientDrawable().apply { setColor(look.fade(look.accent, 22)); setStroke(look.dp(2), look.accent); setCornerRadius(look.dp(18).toFloat()) }
+        v.foreground = ring
+        val fade = android.animation.ValueAnimator.ofInt(255, 0)
+        fade.startDelay = 2200
+        fade.duration = 900
+        fade.addUpdateListener { ring.alpha = it.animatedValue as Int; v.invalidate() }
+        fade.addListener(object : android.animation.AnimatorListenerAdapter() { override fun onAnimationEnd(a: android.animation.Animator) { if (v.foreground === ring) v.foreground = null } })
+        fade.start()
     }
 
     // ---- Groups and rows -----------------------------------------------------------------------
@@ -124,6 +146,7 @@ abstract class Screen : Activity() {
     }
 
     protected fun group(title: String? = null) {
+        section = title ?: ""
         if (collecting != null) return
         closeGroup()
         if (title != null) {
@@ -157,9 +180,10 @@ abstract class Screen : Activity() {
     }
 
     protected fun frame(icon: Int, title: String, sub: String?): LinearLayout {
-        collecting?.add(Found(title, sub ?: "", pageName))
+        collecting?.add(Found(title, sub ?: "", pageName, section))
         val r = LinearLayout(this)
         r.tag = title
+        if (collecting == null) placed += Triple(section, title, r)
         r.setGravity(Gravity.CENTER_VERTICAL)
         r.minimumHeight = look.dp(64)
         r.setPadding(look.dp(16), look.dp(11), look.dp(16), look.dp(11))
@@ -181,6 +205,7 @@ abstract class Screen : Activity() {
 
     protected fun row(title: String, sub: String? = null, icon: Int = 0, value: String? = null, tap: (() -> Unit)? = null): LinearLayout {
         val r = frame(icon, title, sub)
+        if (value != null) collecting?.lastOrNull()?.value = value
         if (value != null) r.addView(look.label(this, value, 15f, look.accent, 2).apply { maxWidth = look.dp(150); gravity = Gravity.END })
         if (tap != null) r.setOnClickListener { tap() }
         into(r)
@@ -197,7 +222,7 @@ abstract class Screen : Activity() {
         return r
     }
 
-    protected fun toggle(title: String, sub: String?, on: Boolean, icon: Int = 0, change: (Boolean) -> Unit) = addSwitch(frame(icon, title, sub), title, on, change).also { into(it) }
+    protected fun toggle(title: String, sub: String?, on: Boolean, icon: Int = 0, change: (Boolean) -> Unit) = frame(icon, title, sub).also { collecting?.lastOrNull()?.value = if (on) "On" else "Off" }.let { addSwitch(it, title, on, change) }.also { into(it) }
 
     protected fun addSwitch(r: LinearLayout, title: String, on: Boolean, change: (Boolean) -> Unit): LinearLayout {
         val s = Switch(this)
@@ -221,9 +246,10 @@ abstract class Screen : Activity() {
 
     @SuppressLint("SetTextI18n")
     protected fun slider(title: String, min: Int, max: Int, value: Int, unit: String, change: (Int) -> Unit) {
-        collecting?.add(Found(title, "", pageName))
+        collecting?.add(Found(title, "", pageName, section, "$value$unit"))
         val r = LinearLayout(this)
         r.tag = title
+        if (collecting == null) placed += Triple(section, title, r)
         r.orientation = LinearLayout.VERTICAL
         r.setPadding(look.dp(16), look.dp(12), look.dp(6), look.dp(8))
         val head = LinearLayout(this)
@@ -300,7 +326,7 @@ abstract class Screen : Activity() {
     }
 
     protected fun button(s: String, tap: () -> Unit) {
-        if (collecting != null) { collecting?.add(Found(s, "", pageName)); return }
+        if (collecting != null) { collecting?.add(Found(s, "", pageName, section)); return }
         closeGroup()
         val t = look.label(this, s, 16f, look.onAccent, 1)
         t.gravity = Gravity.CENTER

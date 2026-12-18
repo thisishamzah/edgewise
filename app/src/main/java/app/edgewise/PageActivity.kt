@@ -31,12 +31,12 @@ open class PageActivity : Screen() {
     protected fun everySetting(): List<Found> {
         val out = ArrayList<Found>()
         collecting = out
-        for (p in listOf("bar", "gestures", "panel", "sizes", "tools", "theme", "search", "engines", "actions", "money", "calendar", "people", "files", "phone", "lens", "calls", "perms", "new", "data", "help")) { other = p; try { page() } catch (e: Exception) { } }
+        for (p in listOf("bar", "gestures", "panel", "sizes", "tools", "theme", "search", "engines", "actions", "money", "calendar", "people", "files", "phone", "lens", "calls", "perms", "new", "data", "help")) { other = p; section = ""; try { page() } catch (e: Exception) { }; out += Found(titleOf(p), "Settings page", p, "", "page") }
         other = null
         collecting = null
         for ((t, d, p) in listOf(Triple("Apps and shortcuts", "Choose shortcuts per app", "apps"), Triple("Aliases", "Short words that open something", "aliases"), Triple("Spotify", "Connect your library: playlists, albums, artists, podcasts", "spotify"),
             Triple("File folders", "Choose where to look for files", "folders"), Triple("Links, notes, reminders and bookmarks", "Kept in Edgewise", "kept"))) out += Found(t, d, p)
-        return out.distinctBy { it.title + it.page }
+        return out.distinctBy { it.title + "|" + it.page + "|" + it.section }
     }
 
     override fun draw() = page()
