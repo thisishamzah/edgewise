@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.16
+- Rearrange pins: press and hold a pin, choose Rearrange pins, then drag them or tap one and then its new place. Also under Settings, Panel
+- Clipboard: a button next to the search field, and a tool you can search for, pin or put on a gesture
+- It lists copied text and screenshots from the last two days. Tap to copy, press and hold to pin, share or delete, swipe or tap × to remove, Clear all keeps pinned items
+- The clipboard list stays on the phone and is never in a backup
+
 ## 2.15
 - Settings search says where each setting is (page and heading), shows its current value, and finds whole pages
 - Opening a result scrolls to the setting and frames it for a few seconds, also when the same name is used on several pages

@@ -184,6 +184,25 @@ object Search {
 
     /** Old habits fade: a use counts half after 14 days. */
     fun decay(value: Double, ageMs: Long): Double = value * 0.5.pow(ageMs.coerceAtLeast(0) / (14 * 86_400_000.0))
+    /** Where a pin dragged by dx, dy lands: the key it takes the place of, END for an empty spot in the last row, or null when off the grid. */
+    fun dropOn(keys: List<List<String?>>, r: Int, c: Int, dx: Float, dy: Float, w: Int, h: Int): String? {
+        val nr = r + Math.round(dy / h.coerceAtLeast(1))
+        val nc = c + Math.round(dx / w.coerceAtLeast(1))
+        val row = keys.getOrNull(nr) ?: return null
+        if (nc !in row.indices) return null
+        return row[nc] ?: if (nr == keys.lastIndex) END else null
+    }
+
+    /** Puts key where to was; the others close up. */
+    fun movePin(pins: List<String>, key: String, to: String): List<String> {
+        if (key !in pins || key == to) return pins
+        val rest = pins - key
+        if (to == END || to !in pins) return rest + key
+        return rest.toMutableList().apply { add(pins.indexOf(to), key) }
+    }
+
+    const val END = "\u0000end"
+
 }
 
 /** Tiny calculator for queries such as "12,50*3" or "(4+5)^2" or "20% of 80". */
@@ -265,4 +284,5 @@ object Calc {
             return v
         }
     }
+
 }

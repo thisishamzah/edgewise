@@ -31,7 +31,8 @@ object Toolbox {
         Tool("torch", "Flashlight", "torch light lamp zaklamp", R.drawable.ic_t_torch), Tool("compass", "Compass", "north direction kompas qibla", R.drawable.ic_t_compass), Tool("level", "Level", "spirit bubble waterpas straight", R.drawable.ic_t_level),
         Tool("ruler", "Ruler", "measure cm inch liniaal", R.drawable.ic_t_ruler), Tool("stopwatch", "Stopwatch", "time chronometer", R.drawable.ic_t_watch), Tool("coin", "Flip a coin", "toss heads tails kop munt", R.drawable.ic_t_coin),
         Tool("dice", "Roll dice", "die throw dobbelsteen", R.drawable.ic_t_dice), Tool("random", "Random number", "pick willekeurig getal", R.drawable.ic_t_random), Tool("volume", "Volume", "sound ringer media geluid", R.drawable.ic_t_volume),
-        Tool("internet", "Internet", "wifi wi-fi mobile data netwerk", R.drawable.ic_t_wifi), Tool("lock", "Lock screen", "screen off vergrendelen", R.drawable.ic_t_lock), Tool("power", "Power menu", "restart shut down uitzetten", R.drawable.ic_t_power)
+        Tool("internet", "Internet", "wifi wi-fi mobile data netwerk", R.drawable.ic_t_wifi), Tool("lock", "Lock screen", "screen off vergrendelen", R.drawable.ic_t_lock), Tool("power", "Power menu", "restart shut down uitzetten", R.drawable.ic_t_power),
+        Tool("clipboard", "Clipboard", "copied copy paste history screenshots klembord kopiëren plakken", R.drawable.ic_clipboard)
     )
 
     fun run(id: String, c: Context) {
@@ -45,6 +46,7 @@ object Toolbox {
             "torch" -> app.act("FLASHLIGHT", false)
             "volume" -> c.startActivity(Intent("android.settings.panel.action.VOLUME").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             "internet" -> c.startActivity(Intent("android.settings.panel.action.INTERNET_CONNECTIVITY").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            "clipboard" -> c.startActivity(PanelActivity.intent(c, false, false).putExtra("clips", true))
             "record" -> if (RecordService.on) RecordService.stop(c) else c.startActivity(Intent(c, RecordActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             else -> c.startActivity(open(c, id))
         }

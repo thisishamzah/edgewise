@@ -249,6 +249,43 @@ class Store(ctx: Context) {
         get() = strings("dismissed").toSet()
         set(v) = prefs.edit().putString("dismissed", JSONArray(v.toList().takeLast(300)).toString()).apply()
     fun dismiss(key: String) { dismissed = (strings("dismissed") - key + key).toSet() }
+
+    // Clipboard
+    /** Text that was on the clipboard when the panel opened, newest first. Pinned ones stay through "Clear all". */
+    var clips: List<Clip>
+        get() = try {
+            val a = JSONArray(clipFile.readText())
+            (0 until a.length()).map { a.getJSONObject(it) }.map { Clip(it.getString("t"), it.getLong("at"), it.optBoolean("pin")) }
+        } catch (e: Exception) {
+            emptyList()
+        }
+        set(v) {
+            var loose = 0
+            val a = JSONArray()
+            v.filter { it.pin || ++loose <= 50 }.forEach { a.put(JSONObject().put("t", it.text).put("at", it.at).put("pin", it.pin)) }
+            try { clipFile.writeText(a.toString()) } catch (e: java.io.IOException) { android.util.Log.w("Edgewise", "Clipboard not saved", e) }
+        }
+    /** Outside the settings, in the folder Android never backs up or moves to a new phone. */
+    private val clipFile = java.io.File(ctx.noBackupFilesDir, "clips.json")
+    fun addClip(text: String, at: Long) { val old = clips; clips = listOf(Clip(text, at, old.any { it.text == text && it.pin })) + old.filter { it.text != text } }
+    /** When the last text that went into the list had been copied, so it is read only once. */
+    var clipLogged: Long
+        get() = prefs.getLong("clipLogged", 0L)
+        set(v) = prefs.edit().putLong("clipLogged", v).apply()
+    var keepClips by Bool("keepClips", true)
+    var clipShots by Bool("clipShots", true)
+    var clipButton by Bool("clipButton", true)
+    /** Screenshots taken out of the list. The pictures themselves stay. */
+    var shotsGone: Set<String>
+        get() = strings("shotsGone").toSet()
+        set(v) = prefs.edit().putString("shotsGone", JSONArray(v.toList().takeLast(200)).toString()).apply()
+    var shotsPinned: List<String>
+        get() = strings("shotsPinned")
+        set(v) = prefs.edit().putString("shotsPinned", JSONArray(v).toString()).apply()
+    /** "Clear all" hides screenshots taken before this. */
+    var shotsClearedAt: Long
+        get() = prefs.getLong("shotsClearedAt", 0L)
+        set(v) = prefs.edit().putLong("shotsClearedAt", v).apply()
     var hidden: Set<String>
         get() = strings("hidden").toSet()
         set(v) = prefs.edit().putString("hidden", JSONArray(v.toList()).toString()).apply()
@@ -313,7 +350,7 @@ class Store(ctx: Context) {
     // Backup
     fun export(): String {
         val o = JSONObject()
-        for ((k, v) in prefs.all) if (!k.startsWith("rates") && k != "lensWidget") o.put(k, v)
+        for ((k, v) in prefs.all) if (!k.startsWith("rates") && k != "lensWidget" && k != "clips") o.put(k, v)
         return JSONObject().put("app", "edgewise").put("format", 1).put("data", o).toString(1)
     }
 
@@ -396,3 +433,5 @@ class Store(ctx: Context) {
         prefs.edit().remove("usage").remove("learned").remove("recent").apply()
     }
 }
+
+class Clip(val text: String, val at: Long, val pin: Boolean)

@@ -23,7 +23,8 @@ public class Patch {
   CtClass am=p.get("android.app.AlarmManager"); m(am,"public boolean canScheduleExactAlarms(){return false;}",null); am.writeFile(o);
   CtClass sv=p.get("android.app.Service"); m(sv,"public final void startForeground(int i,android.app.Notification n,int t){}",null); sv.writeFile(o);
   CtClass cd=p.get("android.content.ClipDescription"); m(cd,"public long getTimestamp(){return 0L;}",null); m(cd,"public android.os.PersistableBundle getExtras(){return null;}",null); m(cd,"public int getClassificationStatus(){return 0;}",null); m(cd,"public float getConfidenceScore(String e){return 0f;}",null); cd.writeFile(o);
-  CtClass ms=p.get("android.provider.MediaStore"); m(ms,"public static long getGeneration(android.content.Context c,String v){return 0L;}",null); m(ms,"public static String getVersion(android.content.Context c,String v){return null;}",null); ms.writeFile(o);
+  CtClass ms=p.get("android.provider.MediaStore"); m(ms,"public static long getGeneration(android.content.Context c,String v){return 0L;}",null); m(ms,"public static String getVersion(android.content.Context c,String v){return null;}",null); m(ms,"public static android.app.PendingIntent createDeleteRequest(android.content.ContentResolver r,java.util.Collection u){return null;}","(Landroid/content/ContentResolver;Ljava/util/Collection<Landroid/net/Uri;>;)Landroid/app/PendingIntent;"); ms.writeFile(o);
+  CtClass cbm=p.get("android.content.ClipboardManager"); m(cbm,"public void clearPrimaryClip(){}",null); cbm.writeFile(o);
   CtClass en=p.get("android.os.Environment"); m(en,"public static boolean isExternalStorageManager(){return false;}",null); en.writeFile(o);
   CtClass pm=p.get("android.widget.PopupMenu"); pm.setInterfaces(new CtClass[0]); pm.writeFile(o);
   CtClass la=p.get("android.content.pm.LauncherApps");

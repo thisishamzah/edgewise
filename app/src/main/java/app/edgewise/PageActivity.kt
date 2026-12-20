@@ -145,8 +145,15 @@ open class PageActivity : Screen() {
         }
         choice("Copied text", "Offers to call, navigate, convert or save what you copied in the last 10 minutes. Android shows a short message when Edgewise reads it. Text marked as a password is skipped.",
             listOf("auto" to "Show by itself", "tap" to "Ask first", "off" to "Off"), store.clipMode) { store.clipMode = it }
+        toggle("Keep copied text", "In the clipboard, up to 50 items. Android lets Edgewise see only the last thing you copied, and only while the panel is open. Never in backups.", store.keepClips) { store.keepClips = it }
+        toggle("Screenshots in the clipboard", "From the last two days. Needs all files access.", store.clipShots) {
+            store.clipShots = it
+            if (it && !Environment.isExternalStorageManager()) startActivity(open(this, "perms").putExtra("find", "All files access"))
+        }
+        toggle("Clipboard button", "Next to the search field. Clipboard is also a tool you can search for, pin or put on a gesture.", store.clipButton) { store.clipButton = it }
         choice("Below the line", "Recently opened covers the whole phone once usage access is on", listOf("recent" to "Recently opened", "often" to "Often used", "none" to "Nothing"), store.below) { store.below = it }
         toggle("Pinned", "Above the line", store.showPins) { store.showPins = it }
+        if (store.pins.size > 1) row("Rearrange pinned", "Drag them into a new order on the panel, or tap one and then its new place") { startActivity(PanelActivity.intent(this, false, store.side == "left").putExtra("arrange", true)) }
         row("How far ahead", "For events and reminders. In the calendar settings.", 0, ahead.firstOrNull { it.first == store.aheadHours }?.second ?: "") { startActivity(open(this, "calendar").putExtra("find", "How far ahead")) }
         if (store.layout != "full") {
         group("Place")

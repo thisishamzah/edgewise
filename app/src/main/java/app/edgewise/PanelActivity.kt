@@ -67,6 +67,14 @@ class PanelActivity : Activity(), Asker {
     private var clipAt = 0L
     private var clipSeen = false
     private var clipAgain = false
+    /** Pins can be dragged, or tapped and then tapped into place, until Done. */
+    private var arranging = false
+    private var picked: String? = null
+    /** The clipboard list fills the panel instead of the usual sections. */
+    private var showClips = false
+    private var shots: List<Shot> = emptyList()
+    /** Android is asking whether a screenshot may be deleted. */
+    private var deleting = false
 
     /** Redraw only if something visible changed, so a refresh never swallows a tap in progress. */
     private val onIndexChange: () -> Unit = { if (!menuOpen && visibleKeys() != drawn) render(keepScroll = true) }
@@ -109,7 +117,7 @@ class PanelActivity : Activity(), Asker {
 
     private fun clipboard(asked: Boolean) {
         val st = edgewise.store
-        if (clipSeen && !asked || st.clipMode == "off") return
+        if (clipSeen && !asked || st.clipMode == "off" && !showClips) return
         clipSeen = true
         try {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
@@ -119,20 +127,34 @@ class PanelActivity : Activity(), Asker {
                 return
             }
             clipAt = d.timestamp
-            // Only something recent, and never what a password manager marked as sensitive.
-            if (System.currentTimeMillis() - clipAt !in 0..600_000 || clipAt == st.clipDone || d.label?.toString() == Index.OWN_CLIP || !d.hasMimeType("text/*") ||
-                d.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true) return
-            val before = lastClip
-            clip = if (before != null && before.first == clipAt) before.second
-            else if (st.clipMode == "tap" && !asked) edgewise.index.clipQuestion()
-            else {
-                val text = cm.primaryClip?.let { if (it.itemCount > 0) it.getItemAt(0).text?.toString() else null }
-                if (text.isNullOrBlank()) return
-                val address = try { if (d.classificationStatus == 3) d.getConfidenceScore("address") else 0f } catch (e: RuntimeException) { 0f }
-                copiedText = text
-                edgewise.index.copied(text, address).also { lastClip = clipAt to it }
+            // Never what a password manager marked as sensitive, nor what Edgewise copied itself.
+            val usable = d.label?.toString() != Index.OWN_CLIP && d.hasMimeType("text/*") && d.extras?.getBoolean("android.content.extra.IS_SENSITIVE") != true
+            // The list keeps each copy once; suggestions are only for something recent.
+            val log = usable && st.keepClips && clipAt != st.clipLogged && (st.clipMode == "auto" || asked || showClips)
+            val offer = usable && st.clipMode != "off" && System.currentTimeMillis() - clipAt in 0..600_000 && clipAt != st.clipDone
+            if (!offer && !log) return
+            var text: String? = null
+            var read = false
+            fun read(): String? { if (!read) { read = true; text = cm.primaryClip?.let { if (it.itemCount > 0) it.getItemAt(0).text?.toString() else null } }; return text }
+            if (offer) {
+                val before = lastClip
+                clip = if (before != null && before.first == clipAt) before.second
+                else if (st.clipMode == "tap" && !asked) edgewise.index.clipQuestion()
+                else {
+                    val t = read()
+                    if (t.isNullOrBlank()) emptyList() else {
+                        val address = try { if (d.classificationStatus == 3) d.getConfidenceScore("address") else 0f } catch (e: RuntimeException) { 0f }
+                        copiedText = t
+                        edgewise.index.copied(t, address).also { lastClip = clipAt to it }
+                    }
+                }
             }
-            if (clip.isNotEmpty() && field.text.isBlank() && !showAll && !menuOpen) render(keepScroll = true)
+            if (log) {
+                val t = read()
+                if (!t.isNullOrBlank()) st.addClip(t.take(5000), clipAt)
+                st.clipLogged = clipAt
+            }
+            if (showClips && log || clip.isNotEmpty() && field.text.isBlank() && !showAll && !showClips && !menuOpen) render(keepScroll = true)
         } catch (e: RuntimeException) {
             android.util.Log.w("Edgewise", "Clipboard not readable", e)
         }
@@ -143,7 +165,17 @@ class PanelActivity : Activity(), Asker {
 
     override fun onStop() {
         super.onStop()
-        if (asking == null) finish() // a permission question may cover the panel
+        if (asking == null && !deleting) finish() // a permission question may cover the panel
+    }
+
+    @Deprecated("Still the way to hear back from Android's delete question")
+    override fun onActivityResult(code: Int, result: Int, data: Intent?) {
+        super.onActivityResult(code, result, data)
+        if (code != DELETE) return
+        deleting = false
+        if (result == RESULT_OK) Toast.makeText(this, "Screenshot deleted", Toast.LENGTH_SHORT).show()
+        shots = Clipboard.shots(this, edgewise.store)
+        render(keepScroll = true)
     }
 
     override fun ask(permissions: Array<String>, then: (Boolean) -> Unit) {
@@ -197,6 +229,11 @@ class PanelActivity : Activity(), Asker {
         now = emptyList()
         allPins = false
         phoneKeys = false
+        arranging = intent.getBooleanExtra("arrange", false)
+        allPins = arranging
+        picked = null
+        showClips = intent.getBooleanExtra("clips", false)
+        shots = if (showClips) Clipboard.shots(this, edgewise.store) else emptyList()
         clip = emptyList()
         clipSeen = false
         clipAgain = false
@@ -342,7 +379,8 @@ class PanelActivity : Activity(), Asker {
         callNow = button(R.drawable.ic_call, "Call this number") { dialItem()?.let { launch(it) } }
         tools = listOfNotNull(if (!st.lens) null else button(R.drawable.ic_lens, "Google Lens") { Lens.open(this, Lens.current(this)); finish() }.also {
             it.setOnLongClickListener { startActivity(PageActivity.open(this, "lens")); finish(); true }
-        }, button(R.drawable.ic_grid, "All apps") { showAll = !showAll; if (field.text.isNotEmpty()) field.setText("") else render() },
+        }, if (!st.clipButton) null else button(R.drawable.ic_clipboard, "Clipboard") { clips(!showClips) },
+            button(R.drawable.ic_grid, "All apps") { showAll = !showAll; showClips = false; if (field.text.isNotEmpty()) field.setText("") else render() },
             button(R.drawable.ic_gear, "Settings") { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); finish() })
         row.addView(callNow)
         row.addView(clear)
@@ -438,7 +476,7 @@ class PanelActivity : Activity(), Asker {
         top = null
         drawn = visibleKeys()
         val typing = q.isNotBlank()
-        val recent = if (typing || showAll) emptyList() else edgewise.store.recent
+        val recent = if (typing || showAll || showClips) emptyList() else edgewise.store.recent
         for (r in recent) chip(r, null) { field.setText(r); field.setSelection(field.text.length) }.setOnLongClickListener {
             it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             edgewise.store.recent = edgewise.store.recent.filter { x -> x != r }
@@ -453,14 +491,16 @@ class PanelActivity : Activity(), Asker {
                 edgewise.store.recent = emptyList()
             }.setOnDismissListener { menuOpen = false; if (!isFinishing) render(keepScroll = true) }
         }
-        enginesBar.visibility = if (typing || recent.isNotEmpty()) View.VISIBLE else View.GONE
+        if (showClips && (edgewise.store.clips.any { !it.pin } || shots.any { !it.pinned })) chip("Clear all", null) { clearClips() }
+        if (showClips) chip("Back", null) { clips(false) }
+        enginesBar.visibility = if (typing && !showClips || recent.isNotEmpty() || showClips) View.VISIBLE else View.GONE
         enginesBar.scrollTo(0, 0)
-        val calling = typing && dialItem() != null
+        val calling = typing && !showClips && dialItem() != null
         callNow.visibility = if (calling) View.VISIBLE else View.GONE
         keys?.call(calling && edgewise.index.search(q).firstOrNull()?.key == "dial")
         clear.visibility = if (q.isEmpty()) View.GONE else View.VISIBLE
         tools.forEach { it.visibility = if (q.isEmpty()) View.VISIBLE else View.GONE }
-        if (typing) results(q) else if (showAll) allApps() else home()
+        if (showClips) clipList(q) else if (typing) results(q) else if (showAll) allApps() else home()
         val bottom = !edgewise.store.fieldTop && (typing || !showAll)
         stickToBottom = bottom && !keepScroll
         pendingScroll = if (keepScroll) y else if (bottom) Int.MAX_VALUE else 0
@@ -545,6 +585,7 @@ class PanelActivity : Activity(), Asker {
         if (st.showPins) parts += {
             name("Pinned")
             if (pins.isEmpty()) content.addView(note("Press and hold any app, shortcut or person to pin it here."))
+            else if (arranging) { arrangeHead(); val c = cols("pin"); arranged(Search.pinRows(pins, c, !left), c) }
             else {
                 val c = cols("pin")
                 val shown = if (allPins) pins else pins.take(count("pin"))
@@ -566,6 +607,239 @@ class PanelActivity : Activity(), Asker {
     }
 
     private var hinting = false
+
+    // ---- Rearranging pins ----------------------------------------------------------------------
+
+    private fun arrangeHead() {
+        val head = LinearLayout(this)
+        head.setGravity(Gravity.CENTER_VERTICAL)
+        val t = label(if (picked == null) "Drag a pin, or tap it and then its new place" else "Now tap where it should go", 13f, look.muted)
+        t.setPadding(look.dp(12), look.dp(4), look.dp(8), look.dp(4))
+        head.addView(t, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        val done = label("Done", 15f, look.accent)
+        done.setPadding(look.dp(16), look.dp(10), look.dp(16), look.dp(10))
+        done.background = look.tap(0, 18)
+        done.contentDescription = "Done rearranging"
+        done.setOnClickListener { arranging = false; picked = null; render(keepScroll = true) }
+        head.addView(done)
+        content.addView(head, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).handed())
+    }
+
+    /** The pins as usual, but each one moves instead of opening. */
+    private fun arranged(rows: List<List<Item?>>, cols: Int) {
+        val w = pitch(cols)
+        val keys = rows.map { r -> r.map { it?.key } }
+        content.clipChildren = false
+        for ((r, places) in rows.withIndex()) {
+            val row = LinearLayout(this)
+            row.isBaselineAligned = false
+            row.clipChildren = false
+            for ((c, i) in places.withIndex()) {
+                val v = if (i == null) View(this) else cell(i, edgewise.store.labels).also { mover(it, i, r, c, w, keys) }
+                row.addView(v, LinearLayout.LayoutParams(w, if (i == null) 1 else WRAP_CONTENT))
+            }
+            content.addView(row, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = side() }.handed())
+        }
+    }
+
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private fun mover(v: View, i: Item, r: Int, c: Int, w: Int, keys: List<List<String?>>) {
+        v.background = look.box(if (picked == i.key) look.fade(look.accent, 35) else look.fade(look.text, 8), 18)
+        v.contentDescription = "Move ${i.title}"
+        v.setOnLongClickListener(null)
+        v.isLongClickable = false
+        v.setOnClickListener { place(i.key) }
+        var x0 = 0f
+        var y0 = 0f
+        var dragging = false
+        v.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { x0 = e.rawX; y0 = e.rawY; dragging = false; false }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = e.rawX - x0
+                    val dy = e.rawY - y0
+                    if (!dragging && kotlin.math.hypot(dx, dy) > look.dp(10)) {
+                        dragging = true
+                        v.parent?.requestDisallowInterceptTouchEvent(true) // the list must not scroll instead
+                        v.isPressed = false
+                        v.elevation = look.dp(8).toFloat()
+                        v.animate().scaleX(1.12f).scaleY(1.12f).setDuration(100).start()
+                    }
+                    if (dragging) { v.translationX = dx; v.translationY = dy }
+                    dragging
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (!dragging) false
+                    else {
+                        dragging = false
+                        val to = if (e.actionMasked == MotionEvent.ACTION_UP) Search.dropOn(keys, r, c, e.rawX - x0, e.rawY - y0, w, v.height.takeIf { it > 0 } ?: w) else null
+                        if (to != null && to != i.key) movePin(i.key, to)
+                        else v.animate().translationX(0f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(150).withEndAction { v.elevation = 0f }.start()
+                        true
+                    }
+                }
+                else -> dragging
+            }
+        }
+    }
+
+    private fun place(key: String) {
+        val p = picked
+        picked = if (p == null) key else null
+        if (p != null && p != key) movePin(p, key) else render(keepScroll = true)
+    }
+
+    private fun movePin(key: String, to: String) {
+        val st = edgewise.store
+        st.pins = Search.movePin(st.pins, key, to)
+        edgewise.publishPins()
+        picked = null
+        render(keepScroll = true)
+    }
+
+    // ---- Clipboard -----------------------------------------------------------------------------
+
+    private fun clips(on: Boolean) {
+        showClips = on
+        showAll = false
+        arranging = false
+        if (on) {
+            shots = Clipboard.shots(this, edgewise.store)
+            clipSeen = false
+            clipboard(false) // what is on the clipboard now goes in first
+        }
+        if (field.text.isNotEmpty()) field.setText("") else render()
+    }
+
+    /** Pinned items first, then everything newest first; typing narrows the text down. */
+    private fun clipList(q: String) {
+        val st = edgewise.store
+        val now = System.currentTimeMillis()
+        val needle = Search.norm(q)
+        val texts = st.clips.filter { q.isBlank() || Search.norm(it.text).contains(needle) }
+        val pics = if (q.isBlank()) shots else emptyList()
+        val head = LinearLayout(this)
+        head.setGravity(Gravity.CENTER_VERTICAL)
+        val t = label("Clipboard", 13f, look.muted)
+        t.setPadding(look.dp(12), look.dp(6), look.dp(12), look.dp(4))
+        head.addView(t, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        head.addView(button(R.drawable.ic_close, "Close the clipboard") { clips(false) })
+        content.addView(head)
+        val rows = ArrayList<Pair<Long, View>>()
+        for (c in texts) rows += (if (c.pin) Long.MAX_VALUE else c.at) to textRow(c, now)
+        for (p in pics) rows += (if (p.pinned) Long.MAX_VALUE - 1 else p.at) to shotRow(p, now)
+        val sorted = rows.sortedByDescending { it.first }.map { it.second }
+        (if (st.fieldTop) sorted else sorted.asReversed()).forEach { content.addView(it) }
+        if (rows.isEmpty()) content.addView(note(when {
+            q.isNotBlank() -> "Nothing copied matches \"$q\"."
+            !st.keepClips -> "Keeping copied text is off. Turn it on in Settings, Panel."
+            else -> "Nothing here yet. Text you copy is added the next time you open the panel."
+        }))
+        if (q.isBlank() && st.clipShots && !android.os.Environment.isExternalStorageManager()) {
+            val n = note("Tap to allow all files access and see your screenshots here.")
+            n.setOnClickListener { startActivity(PageActivity.open(this, "perms").putExtra("find", "All files access")); finish() }
+            content.addView(n)
+        }
+    }
+
+    private fun textRow(c: Clip, now: Long): View {
+        val shown = c.text.trim().replace(Regex("\\s+"), " ").let { if (it.length > 160) it.take(160) + "…" else it }
+        val i = Item("cb:t:${c.text.hashCode()}:${c.pin}", shown, (if (c.pin) "Pinned · " else "") + Clipboard.ago(c.at, now), Kind.ANSWER,
+            icon = { edgewise.index.glyph(if (c.pin) R.drawable.ic_pin else R.drawable.ic_clipboard) }, launch = {})
+        val v = resultRow(i, false)
+        (((v as LinearLayout).getChildAt(1) as? LinearLayout)?.getChildAt(0) as? TextView)?.maxLines = 2
+        v.contentDescription = "${c.text.take(200)}, ${i.subtitle}. Tap to copy."
+        removable(v, i, "Delete") { val st = edgewise.store; st.clips = st.clips.filter { it.text != c.text } }
+        v.setOnClickListener { copyClip(c) }
+        v.setOnLongClickListener { it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); textMenu(it, c); true }
+        return v
+    }
+
+    private fun shotRow(p: Shot, now: Long): View {
+        val i = Item("cb:s:${p.id}", "Screenshot", (if (p.pinned) "Pinned · " else "") + Clipboard.ago(p.at, now), Kind.ANSWER,
+            icon = { Clipboard.thumb(this, p.uri, look.dp(44)) }, launch = {})
+        val v = resultRow(i, false)
+        v.contentDescription = "Screenshot, ${i.subtitle}. Tap to copy."
+        removable(v, i, "Remove from the clipboard") { edgewise.store.shotsGone = edgewise.store.shotsGone + p.id; edgewise.store.shotsPinned = edgewise.store.shotsPinned - p.id; shots = shots.filter { it.id != p.id } }
+        v.setOnClickListener { copyShot(p) }
+        v.setOnLongClickListener { it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); shotMenu(it, p); true }
+        return v
+    }
+
+    private fun copyClip(c: Clip) {
+        Clipboard.copyText(this, c.text)
+        edgewise.store.addClip(c.text, System.currentTimeMillis())
+        Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
+        finish()
+    }
+
+    private fun copyShot(p: Shot) {
+        Clipboard.copyPicture(this, p.uri)
+        Toast.makeText(this, "Screenshot copied", Toast.LENGTH_SHORT).show()
+        finish()
+    }
+
+    private fun popup(anchor: View, fill: ((String, () -> Unit) -> Unit) -> Unit) {
+        val m = PopupMenu(android.view.ContextThemeWrapper(this, if (look.dark) android.R.style.Theme_Material else android.R.style.Theme_Material_Light), anchor)
+        val acts = ArrayList<() -> Unit>()
+        fill { label, f -> m.menu.add(0, acts.size, acts.size, label); acts += f }
+        m.setOnMenuItemClickListener { acts[it.itemId](); true }
+        m.setOnDismissListener { menuOpen = false; if (!isFinishing) render(keepScroll = true) }
+        menuOpen = true
+        m.show()
+    }
+
+    private fun textMenu(anchor: View, c: Clip) = popup(anchor) { add ->
+        val st = edgewise.store
+        add("Copy") { copyClip(c) }
+        add(if (c.pin) "Unpin" else "Pin") { st.clips = st.clips.map { if (it.text == c.text) Clip(it.text, it.at, !c.pin) else it } }
+        add("Search for it") { showClips = false; field.setText(c.text.trim().lines().first().take(200)); field.setSelection(field.text.length) }
+        add("Share") { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, c.text), null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); finish() }
+        add("Delete") { st.clips = st.clips.filter { it.text != c.text } }
+    }
+
+    private fun shotMenu(anchor: View, p: Shot) = popup(anchor) { add ->
+        val st = edgewise.store
+        val read = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK
+        add("Copy") { copyShot(p) }
+        add(if (p.pinned) "Unpin" else "Pin") { st.shotsPinned = if (p.pinned) st.shotsPinned - p.id else st.shotsPinned + p.id; shots = Clipboard.shots(this, st) }
+        add("Share") {
+            val send = Intent(Intent.ACTION_SEND).setType("image/*").putExtra(Intent.EXTRA_STREAM, p.uri).addFlags(read)
+            send.clipData = android.content.ClipData.newRawUri("", p.uri)
+            startActivity(Intent.createChooser(send, null).addFlags(read)); finish()
+        }
+        add("Open") { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(p.uri, "image/*").addFlags(read)); finish() }
+        add("Remove from the clipboard") { st.shotsGone = st.shotsGone + p.id; st.shotsPinned = st.shotsPinned - p.id; shots = shots.filter { it.id != p.id } }
+        add("Delete from the phone") { deleteShot(p) }
+    }
+
+    /** Android itself asks before a picture is deleted. */
+    private fun deleteShot(p: Shot) = try {
+        val ask = android.provider.MediaStore.createDeleteRequest(contentResolver, listOf(p.uri))
+        deleting = true
+        edgewise.store.shotsPinned = edgewise.store.shotsPinned - p.id
+        @Suppress("DEPRECATION") startIntentSenderForResult(ask.intentSender, DELETE, null, 0, 0, 0)
+    } catch (e: Exception) {
+        deleting = false
+        android.util.Log.w("Edgewise", "Delete request failed", e)
+        Toast.makeText(this, "Couldn't delete this screenshot", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun clearClips() {
+        menuOpen = true
+        val d = look.dialog(this).setTitle("Clear the clipboard?")
+            .setMessage("Copied text goes, apart from pinned items, and the phone's clipboard is emptied. Screenshots only leave this list: the pictures stay on the phone.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Clear") { _, _ ->
+                val st = edgewise.store
+                st.clips = st.clips.filter { it.pin }
+                st.shotsClearedAt = System.currentTimeMillis()
+                Clipboard.clearPhone(this)
+                shots = Clipboard.shots(this, st)
+            }
+        d.setOnDismissListener { menuOpen = false; if (!isFinishing) render(keepScroll = true) }
+        look.show(d)
+    }
 
     private fun copied() {
         val head = LinearLayout(this)
@@ -672,6 +946,7 @@ class PanelActivity : Activity(), Asker {
     }
 
     private fun visibleKeys(): List<String> {
+        if (showClips) return listOf("clips")
         val q = field.text.toString()
         val list = if (q.isNotBlank()) edgewise.index.search(q) else if (showAll) tools() + apps() else (if (edgewise.store.showTools) tools() else emptyList()) + pinned().let { edgewise.index.missed() + edgewise.index.upcoming() + clip + suggested() + it + below(it) }
         return list.map { it.key + it.title + it.subtitle + it.children.size + "/" + Badges.of(edgewise, it) }
@@ -792,9 +1067,9 @@ class PanelActivity : Activity(), Asker {
     }
 
     /** A cross at the end, and a sideways swipe, take a missed call or event off the panel. */
-    private fun removable(v: View, i: Item): View {
+    private fun removable(v: View, i: Item, what: String = "Remove ${i.title}", gone: () -> Unit = { edgewise.store.dismiss(i.key) }): View {
         val row = v as LinearLayout
-        row.addView(button(R.drawable.ic_close, "Remove ${i.title}") { remove(row, i, 1f) })
+        row.addView(button(R.drawable.ic_close, what) { remove(row, gone, 1f) })
         var x0 = 0f
         var y0 = 0f
         var sliding = false
@@ -816,7 +1091,7 @@ class PanelActivity : Activity(), Asker {
                     if (!sliding) false
                     else {
                         val dx = e.rawX - x0
-                        if (e.actionMasked == MotionEvent.ACTION_UP && kotlin.math.abs(dx) > row.width * 0.3f) remove(row, i, if (dx < 0) -1f else 1f)
+                        if (e.actionMasked == MotionEvent.ACTION_UP && kotlin.math.abs(dx) > row.width * 0.3f) remove(row, gone, if (dx < 0) -1f else 1f)
                         else row.animate().translationX(0f).alpha(1f).setDuration(150).start()
                         sliding = false
                         true
@@ -828,8 +1103,8 @@ class PanelActivity : Activity(), Asker {
         return row
     }
 
-    private fun remove(row: View, i: Item, way: Float) {
-        edgewise.store.dismiss(i.key)
+    private fun remove(row: View, gone: () -> Unit, way: Float) {
+        gone()
         row.animate().translationX(way * row.width.coerceAtLeast(look.dp(300))).alpha(0f).setDuration(180).withEndAction { if (!isFinishing) render(keepScroll = true) }.start()
     }
 
@@ -852,6 +1127,7 @@ class PanelActivity : Activity(), Asker {
     }
 
     private fun launch(i: Item) {
+        if (i.key == "tool:clipboard") { edgewise.store.record(i.key, Search.norm(field.text.toString())); return clips(true) }
         if (i.key == "clip|read") return clipboard(true)
         if (i.key == "clip|paste") { val s = (copiedText ?: return).trim().lines().first().take(200); clipDone(); field.setText(s); field.setSelection(field.text.length); return }
         if (clip.any { it === i || it.quick?.any { q -> q === i } == true }) clipDone()
@@ -885,6 +1161,7 @@ class PanelActivity : Activity(), Asker {
         if (i.key in pins) {
             add("Unpin") { savePins(pins - i.key) }
             if (pins.indexOf(i.key) > 0) add("Move to front") { savePins(listOf(i.key) + (pins - i.key)) }
+            if (pins.size > 1) add("Rearrange pins") { arranging = true; allPins = true; picked = null }
         } else add("Pin ${i.title}") { savePins(pins + i.key) }
         for (s in subs) if (s.key !in pins) add("Pin: " + if (i.children.isNotEmpty()) s.subtitle else s.title) { savePins(pins + s.key) }
         add("Set alias") { m.setOnDismissListener(null); askTrigger(i) }
@@ -904,6 +1181,7 @@ class PanelActivity : Activity(), Asker {
         /** What came out of the last copied text, so opening the panel again doesn't read it again. Gone when used, dismissed or replaced. */
         private var lastClip: Pair<Long, List<Item>>? = null
         private var copiedText: String? = null
+        private const val DELETE = 7
 
         fun intent(c: Context, type: Boolean, left: Boolean): Intent = Intent(c, PanelActivity::class.java)
             .putExtra("type", type).putExtra("left", left)

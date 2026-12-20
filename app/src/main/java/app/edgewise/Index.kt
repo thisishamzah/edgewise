@@ -77,6 +77,7 @@ class Index(private val app: App) {
     private val users = app.getSystemService(Context.USER_SERVICE) as UserManager
     private val pm = app.packageManager
     private val icons = Icons(app)
+    fun glyph(id: Int) = icons.glyph(id)
 
     /** One source's items with a way to look them up, put together on the worker. [print] tells whether anything changed. */
     private class Part(val items: List<Item>, compare: Boolean) {

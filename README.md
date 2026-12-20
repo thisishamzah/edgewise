@@ -18,8 +18,9 @@ This is an early version, so expect problems. Updates install over the old versi
 - **Search** apps, app shortcuts, contacts, files, calendar events, settings pages, bookmarks and, if you connect it, your Spotify library
 - **Typed actions** in English and Dutch: `remind me to pay rent at 9pm`, `timer 5 min tea`, `call mum`, `train to Utrecht`
 - **Answers**: sums, units, dates, world clock and several currencies at once
-- **Panel** with pinned items, recent apps, what you usually open at this hour, coming events and missed calls (swipe or tap × to remove one)
+- **Panel** with pinned items you can drag into order, recent apps, what you usually open at this hour, coming events and missed calls (swipe or tap × to remove one)
 - **Copied text**: call, navigate, convert or save what you just copied
+- **Clipboard**: what you copied and your recent screenshots, to copy again, pin, share or delete
 - **Tools**: screenshot, screen recorder, flashlight, compass, level, ruler, stopwatch, coin, dice
 - **Bar gestures**, themes, and your own rows, columns and padding
 - **Searchable settings**: each result shows its page, heading and current value, and opening one scrolls to it and frames it

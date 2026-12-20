@@ -240,6 +240,75 @@ fun main(args: Array<String>) {
         st.below = "recent"; st.showPins = true; st.noDoubles = false; val keep = st.pins; st.pins = app.index.recents(2).map { it.key }; val shown = PanelActivity::class.java.getDeclaredMethod("visibleKeys").apply { isAccessible = true }.invoke(panel()) as List<String>
         println("recent row: pins ${st.pins}, recents ${app.index.recents(4).map { it.key }}, below ${st.below} ${st.recent.size}, counts ${st.pins.map { k -> shown.count { it.startsWith(k) } }}"); want("pinned apps also in recent", st.pins.all { k -> shown.count { it.startsWith(k) } >= 2 }, true); st.pins = keep; st.aheadHours = 24; st.aheadMax = 3
     }
+    guard("move pins") {
+        fun want(what: String, got: Any?, w: Any?) { if (got == w) println("move ok $what") else problems["move $what: wanted $w got $got"] = "move" }
+        settle(app.index); val keep = st.pins; st.showPins = true; st.headings = true; st.layout = "panel"; st.fieldTop = false; st.offTypes = emptySet(); st.hidden = emptySet()
+        val apps = app.index.apps.distinctBy { it.title }.take(5); st.pins = apps.map { it.key }; val before = st.pins
+        fun open(extra: Boolean): PanelActivity { val p = PanelActivity(); Sim.s(p)["intent"] = Intent().putExtra("left", false).putExtra("arrange", extra); guard("arrange panel") { create(p) }; quick(); return p }
+        fun cell(p: PanelActivity, t: String) = all(root(p)).firstOrNull { Sim.s(it)["cd"] == "Move $t" }
+        var p = open(false); want("normal panel has no movers", cell(p, apps[0].title), null)
+        p = open(true); want("every pin can move", apps.all { cell(p, it.title) != null }, true)
+        want("hint shown", all(root(p)).filterIsInstance<android.widget.TextView>().any { it.text.toString().startsWith("Drag a pin") }, true)
+        press(cell(p, apps[0].title)!!, "pick"); quick(); want("picked", all(root(p)).filterIsInstance<android.widget.TextView>().any { it.text.toString() == "Now tap where it should go" }, true)
+        (Sim.s(cell(p, apps[2].title)!!)["setOnClickListener"] as View.OnClickListener).onClick(cell(p, apps[2].title)); quick()
+        want("tap then tap moves", st.pins, Search.movePin(before, apps[0].key, apps[2].key))
+        val cols = PanelActivity::class.java.getDeclaredMethod("cols", String::class.java).apply { isAccessible = true }.invoke(p, "pin") as Int
+        val w = PanelActivity::class.java.getDeclaredMethod("pitch", Int::class.javaPrimitiveType).apply { isAccessible = true }.invoke(p, cols) as Int
+        val rows = Search.pinRows(st.pins.mapNotNull { app.index[it] }, cols, true); val a = rows[0][0]; val b = rows[0].getOrNull(1)
+        if (a != null && b != null && w > 0) {
+            val v = cell(p, a.title)!!
+            fun touch(act: Int, x: Float, y: Float) { val e = Sim.fresh(android.view.MotionEvent::class.java) as android.view.MotionEvent; Sim.s(e)["getActionMasked"] = act; Sim.s(e)["getRawX"] = x; Sim.s(e)["getRawY"] = y; (Sim.s(v)["setOnTouchListener"] as View.OnTouchListener).onTouch(v, e) }
+            val mid = st.pins
+            touch(0, 500f, 500f); touch(2, 503f, 501f); touch(1, 503f, 501f); quick(); want("a wobble moves nothing", st.pins, mid)
+            touch(0, 500f, 500f); touch(2, 500f + w / 2, 500f); touch(2, 500f + w, 500f); touch(1, 500f + w, 500f); quick()
+            want("drag one place on", st.pins, Search.movePin(mid, a.key, b.key))
+            p = open(true); val v2 = cell(p, a.title)!!; val after = st.pins
+            fun touch2(act: Int, x: Float, y: Float) { val e = Sim.fresh(android.view.MotionEvent::class.java) as android.view.MotionEvent; Sim.s(e)["getActionMasked"] = act; Sim.s(e)["getRawX"] = x; Sim.s(e)["getRawY"] = y; (Sim.s(v2)["setOnTouchListener"] as View.OnTouchListener).onTouch(v2, e) }
+            touch2(0, 500f, 500f); touch2(2, 500f, 500f + 40 * w); touch2(1, 500f, 500f + 40 * w); quick(); want("dropped off the grid stays", st.pins, after)
+        } else println("move: drag skipped, cols $cols pitch $w")
+        press(all(root(p)).first { Sim.s(it)["cd"] == "Done rearranging" }, "done"); quick(); want("done ends it", cell(p, apps[1].title), null)
+        want("end of the list", Search.movePin(listOf("a", "b", "c"), "a", Search.END), listOf("b", "c", "a"))
+        want("drop on empty spot", Search.dropOn(listOf(listOf("a", "b"), listOf("c", null)), 0, 0, 100f, 100f, 100, 100), Search.END)
+        want("off the side", Search.dropOn(listOf(listOf("a", "b")), 0, 1, 100f, 0f, 100, 100), null)
+        st.pins = keep
+    }
+    guard("clipboard") {
+        fun want(what: String, got: Any?, w: Any?) { if (got == w) println("clipboard ok $what") else problems["clipboard $what: wanted $w got $got"] = "clipboard" }
+        st.layout = "panel"; st.fieldTop = false; st.clipMode = "auto"; st.keepClips = true; st.clipShots = true; st.clipButton = true; st.clips = emptyList(); st.shotsGone = emptySet(); st.shotsPinned = emptyList(); st.shotsClearedAt = 0L
+        fun copy(t: String, secret: Boolean = false, ago: Long = 1000) { Sim.clip = t; Sim.clipAt = System.currentTimeMillis() - ago - Sim.clipReads; Sim.clipSecret = secret; Sim.clipLabel = "x"; Sim.clipReads = 0 }
+        fun open(clips: Boolean): PanelActivity { val p = PanelActivity(); Sim.s(p)["intent"] = Intent().putExtra("left", false).putExtra("clips", clips); guard("clip panel") { create(p) }; quick(); return p }
+        fun texts(p: PanelActivity) = all(root(p)).filterIsInstance<android.widget.TextView>().map { it.text.toString() }
+        copy("hello world"); open(false); want("kept", st.clips.map { it.text }, listOf("hello world")); want("read once", Sim.clipReads, 1)
+        open(false); want("not read again", Sim.clipReads, 1); want("no double", st.clips.size, 1)
+        copy("an old note", ago = 3_000_000); open(false); want("older copies kept too", st.clips.map { it.text }, listOf("an old note", "hello world"))
+        copy("hunter2", secret = true); open(false); want("passwords never kept", st.clips.any { it.text == "hunter2" }, false)
+        copy("hello world"); open(false); want("copying again moves it up", st.clips.map { it.text }, listOf("hello world", "an old note"))
+        st.keepClips = false; copy("not kept"); open(false); want("switch off", st.clips.any { it.text == "not kept" }, false); st.keepClips = true
+        copy("asked"); st.clipMode = "tap"; open(false); want("tap mode waits", st.clips.any { it.text == "asked" }, false)
+        var p = open(true); want("opening the clipboard reads it", st.clips.first().text, "asked"); st.clipMode = "auto"
+        want("heading", "Clipboard" in texts(p), true); val t = texts(p); want("newest next to the field", t.indexOf("asked") > t.indexOf("hello world"), true)
+        want("screenshots listed", t.count { it == "Screenshot" }, 3)
+        press(all(root(p)).first { Sim.s(it)["cd"] == "Remove from the clipboard" }, "remove shot"); quick(); want("screenshot removed from list", st.shotsGone.size, 1)
+        p = open(true); want("stays removed", texts(p).count { it == "Screenshot" }, 2)
+        press(all(root(p)).first { Sim.s(it)["cd"] == "Delete" }, "delete text"); quick(); want("delete one", st.clips.size, 2)
+        st.clips = st.clips.mapIndexed { n, c -> Clip(c.text, c.at, n == 0) }; val pinned = st.clips[0].text
+        p = open(true); want("pinned marked", texts(p).any { it.startsWith("Pinned") }, true)
+        Sim.dialogs.clear(); press(all(root(p)).first { it is android.widget.LinearLayout && texts(p).isNotEmpty() && (it as android.widget.LinearLayout).childCount > 0 && ((it.getChildAt(0) as? android.widget.TextView)?.text?.toString() == "Clear all") }, "clear all"); quick()
+        val d = Sim.dialogs.firstOrNull(); want("asks before clearing", d != null, true)
+        if (d != null) { (Sim.s(d)["setPositiveButton"] as android.content.DialogInterface.OnClickListener).onClick(d as android.content.DialogInterface, -1); Sim.dialogs.clear(); quick() }
+        want("clear keeps pinned", st.clips.map { it.text }, listOf(pinned)); want("clear hides screenshots", Clipboard.shots(app, st).size, 0)
+        p = open(true); Sim.toasts.clear(); val fin = Sim.finishCount; press(all(root(p)).first { Sim.s(it)["cd"]?.toString()?.startsWith(pinned.take(20)) == true }, "copy"); quick()
+        want("tap copies and closes", Sim.toasts.contains("Copied") && Sim.finishCount > fin, true)
+        p = open(true); val f = all(root(p)).filterIsInstance<android.widget.EditText>().first(); st.clips = listOf(Clip("apple pie", 1L, false), Clip("banana", 2L, false)); f.setText("pie"); quick(); want("typing narrows", texts(p).contains("apple pie") to texts(p).contains("banana"), true to false)
+        p = open(false); want("button on the panel", all(root(p)).any { Sim.s(it)["cd"] == "Clipboard" }, true)
+        press(all(root(p)).first { Sim.s(it)["cd"] == "Clipboard" }, "button"); quick(); want("button opens it", texts(p).contains("Clipboard"), true)
+        press(all(root(p)).first { Sim.s(it)["cd"] == "Close the clipboard" }, "close"); quick(); want("closes again", texts(p).contains("Clipboard"), false)
+        st.clipButton = false; p = open(false); want("button can go", all(root(p)).any { Sim.s(it)["cd"] == "Clipboard" }, false); st.clipButton = true
+        val tool = app.index["tool:clipboard"]; want("a tool you can pin", tool?.title, "Clipboard"); want("searchable", app.index.search("klembord").firstOrNull()?.key, "tool:clipboard")
+        if (tool != null) { Sim.lastStarted = null; tool.launch(app); want("tool opens the clipboard", (Sim.lastStarted as? Intent)?.getBooleanExtra("clips", false), true) }
+        Sim.deny.add("files"); p = open(true); want("asks for files access", texts(p).any { it.startsWith("Tap to allow all files") }, true); Sim.deny.remove("files")
+        st.clips = emptyList(); Sim.clip = null
+    }
     guard("calendar ranges") {
         val t1 = System.currentTimeMillis(); settle(app.index); println("waited ${System.currentTimeMillis() - t1} ms for earlier loading")
         st.setGesture("in", "PANEL"); st.offTypes = emptySet(); st.offCalendars = emptySet(); st.hidden = emptySet(); st.showEvents = true; st.showReminders = false; st.showAllDay = true; st.aheadHours = 24; st.aheadMax = 20
