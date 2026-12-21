@@ -135,9 +135,19 @@ open class PageActivity : Screen() {
             if (it && !Badges.allowed(this)) page("perms")
         }
         toggle("Recent searches", "The words above the search field", store.keepRecent) { store.keepRecent = it; if (!it) store.recent = emptyList() }
+        group("Search bar")
+        choice("Size", null, listOf("small" to "Small", "medium" to "Medium", "large" to "Large"), store.fieldSize) { store.fieldSize = it }
+        choice("Search field", "Hidden: a search icon stands in, and the field appears as soon as you type", listOf("always" to "Always shown", "typing" to "Hidden until you type"), store.fieldShow) { store.fieldShow = it }
+        choice("Buttons", null, listOf(true to "In the search bar", false to "Beside it"), store.iconsInside) { store.iconsInside = it }
+        toggle("Google Lens", null, store.lens) { store.lens = it }
+        toggle("Clipboard", "Also a tool you can search for, pin or put on a gesture", store.clipButton) { store.clipButton = it }
+        toggle("All apps", null, store.appsButton) { store.appsButton = it }
+        toggle("Settings", "Without it, open settings from the Edgewise app icon", store.gearButton) { store.gearButton = it }
         group("Shows")
         missedCalls()
         upcomingEvents()
+        choice("Missed calls and events", if (store.layout == "full") "At the top they read from the top down, with the apps kept by the search field" else null,
+            listOf(true to "At the top", false to "Next to the apps"), store.alertsTop) { store.alertsTop = it }
         toggle("Reminders", "The ones kept in Edgewise. Reminders saved to your calendar count as events.", store.showReminders) { store.showReminders = it }
         toggle("Usual for now", if (idx.usageAllowed()) "Learned by itself from the hours and days you open each app, and what you opened before" else "Learns from what you open here. Turn on usage access to learn from your whole phone.", store.showNow) {
             store.showNow = it
@@ -150,7 +160,6 @@ open class PageActivity : Screen() {
             store.clipShots = it
             if (it && !Environment.isExternalStorageManager()) startActivity(open(this, "perms").putExtra("find", "All files access"))
         }
-        toggle("Clipboard button", "Next to the search field. Clipboard is also a tool you can search for, pin or put on a gesture.", store.clipButton) { store.clipButton = it }
         choice("Below the line", "Recently opened covers the whole phone once usage access is on", listOf("recent" to "Recently opened", "often" to "Often used", "none" to "Nothing"), store.below) { store.below = it }
         toggle("Pinned", "Above the line", store.showPins) { store.showPins = it }
         if (store.pins.size > 1) row("Rearrange pinned", "Drag them into a new order on the panel, or tap one and then its new place") { startActivity(PanelActivity.intent(this, false, store.side == "left").putExtra("arrange", true)) }
@@ -189,7 +198,7 @@ open class PageActivity : Screen() {
 
     private val ahead = listOf(6 to "6 hours", 12 to "12 hours", 24 to "1 day", 48 to "2 days", 72 to "3 days", 168 to "1 week", 336 to "2 weeks", 744 to "1 month", -1 to "All future events")
 
-    private fun missedCalls() = toggle("Missed calls", "From the last day, until you call back", store.showMissed && has(Manifest.permission.READ_CALL_LOG)) { on ->
+    private fun missedCalls() = toggle("Missed calls", "From the last day, until you call back or see them in the Phone app. With notification access, also once the notification is gone.", store.showMissed && has(Manifest.permission.READ_CALL_LOG)) { on ->
         store.showMissed = on
         if (on && !has(Manifest.permission.READ_CALL_LOG)) requestPermissions(arrayOf(Manifest.permission.READ_CALL_LOG), 1) else idx.refreshCalls()
     }

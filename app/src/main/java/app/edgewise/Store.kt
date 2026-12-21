@@ -84,6 +84,14 @@ class Store(ctx: Context) {
     var levelX by Num("levelX", 0)
     var levelY by Num("levelY", 0)
     var showMissed by Bool("showMissed", true)
+    var fieldSize by Text("fieldSize", "small")
+    /** "always", or "typing": the field stays out of sight until something is typed. */
+    var fieldShow by Text("fieldShow", "always")
+    var iconsInside by Bool("iconsInside", true)
+    var appsButton by Bool("appsButton", true)
+    var gearButton by Bool("gearButton", true)
+    /** Missed calls and events at the top of the screen instead of next to the apps. */
+    var alertsTop by Bool("alertsTop", true)
     var showEvents by Bool("showEvents", true)
     var showReminders by Bool("showReminders", true)
     /** What sits under the line: "recent", "often" or "none". */

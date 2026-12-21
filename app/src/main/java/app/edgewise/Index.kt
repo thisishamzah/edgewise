@@ -655,12 +655,13 @@ class Index(private val app: App) {
         if (!app.store.showMissed || app.checkSelfPermission(Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) return emptyList()
         class Missed(val number: String, val name: String?, val at: Long) { var n = 1; var open = true }
         val seen = LinkedHashMap<String, Missed?>()
-        app.contentResolver.query(CallLog.Calls.CONTENT_URI, arrayOf("number", "name", "date", "type"), "date > ?",
+        app.contentResolver.query(CallLog.Calls.CONTENT_URI, arrayOf("number", "name", "date", "type", "new"), "date > ?",
             arrayOf("${System.currentTimeMillis() - 86_400_000L}"), "date DESC")?.use { c ->
             while (c.moveToNext()) {
                 val number = c.getString(0)?.takeIf { s -> s.any { it.isDigit() } } ?: continue
                 val id = number.filter { it.isDigit() }.takeLast(9)
-                val missed = c.getInt(3) == CallLog.Calls.MISSED_TYPE
+                // "new" turns 0 once the call is seen in the Phone app; a missing value counts as unseen.
+                val missed = c.getInt(3) == CallLog.Calls.MISSED_TYPE && (c.isNull(4) || c.getInt(4) != 0)
                 if (id !in seen) seen[id] = if (missed) Missed(number, c.getString(1)?.takeIf { it.isNotBlank() }, c.getLong(2)) else null
                 else seen[id]?.let { if (missed && it.open) it.n++ else it.open = false }
             }
@@ -674,7 +675,8 @@ class Index(private val app: App) {
         }
     }
 
-    fun missed(): List<Item> { val off = app.store.hidden + app.store.dismissed; return part("calls").filter { it.key !in off }.take(3) }
+    /** With notification access, a missed call goes once its notification is gone, wherever it was cleared. */
+    fun missed(): List<Item> { if (!Badges.callNotice) return emptyList(); val off = app.store.hidden + app.store.dismissed; return part("calls").filter { it.key !in off }.take(3) }
 
     private fun bookmarks(): List<Item> = app.store.bookmarks.map { (name, url) ->
         Item("bm:$url", name, hostOf(url), Kind.BOOKMARK, icon = { icons.glyph(R.drawable.ic_bookmark) }, launch = { open(it, url) })

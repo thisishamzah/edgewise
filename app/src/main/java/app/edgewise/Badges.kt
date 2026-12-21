@@ -16,12 +16,17 @@ import android.util.Log
 object Badges {
     private var counts: Map<String, Int> = emptyMap()
     var on = false
+    /** False only when notification access is on and no missed-call or phone notification is showing. */
+    var callNotice = true
 
-    fun update(app: App, now: Map<String, Int>) {
-        if (now == counts) return
+    fun update(app: App, now: Map<String, Int>, calls: Boolean = true) {
+        if (now == counts && calls == callNotice) return
         counts = now
+        callNotice = calls
         app.index.touch()
     }
+
+    val phoneApps = setOf("com.android.server.telecom", "com.android.phone", "com.samsung.android.dialer", "com.samsung.android.incallui", "com.google.android.dialer")
 
     fun dialer(c: Context): String? = try { (c.getSystemService(Context.TELECOM_SERVICE) as TelecomManager).defaultDialerPackage } catch (e: Exception) { null }
 
@@ -31,7 +36,7 @@ object Badges {
             Kind.APP -> {
                 val n = counts["${i.pkg}${i.key.substring(i.key.lastIndexOf('#'))}"] ?: 0
                 // Missed calls come from the call log as well, so they show without notification access.
-                if (i.pkg == app.index.dialer && i.user == android.os.Process.myUserHandle()) maxOf(n, app.index.missedCount) else n
+                if (i.pkg == app.index.dialer && i.user == android.os.Process.myUserHandle() && callNotice) maxOf(n, app.index.missedCount) else n
             }
             Kind.SHORTCUT -> counts[i.key] ?: 0
             else -> 0
@@ -47,7 +52,7 @@ class BadgeService : NotificationListenerService() {
     private val count = Runnable { recount() }
 
     override fun onListenerConnected() { Badges.on = true; later() }
-    override fun onListenerDisconnected() { Badges.on = false; main.post { Badges.update(edgewise, emptyMap()) } }
+    override fun onListenerDisconnected() { Badges.on = false; main.post { Badges.update(edgewise, emptyMap(), true) } }
     // Music, downloads and navigation update their notification all the time and never count, so they don't wake anything here.
     override fun onNotificationPosted(s: StatusBarNotification) { if (s.isClearable) later() }
     override fun onNotificationRemoved(s: StatusBarNotification) { if (s.isClearable) later() }
@@ -63,9 +68,12 @@ class BadgeService : NotificationListenerService() {
         val rank = Ranking()
         val out = HashMap<String, Int>()
         val summaries = HashSet<String>()
+        var calls = false
         for (s in all) {
             val n = s.notification
             if (!s.isClearable || s.packageName == packageName) continue
+            // Leans towards showing: any notification from the phone side keeps missed calls on the panel.
+            if (n.category == "missed_call" || s.packageName == dialer || s.packageName in Badges.phoneApps) calls = true
             if (ranks != null && ranks.getRanking(s.key, rank) && !rank.canShowBadge()) continue
             val tail = "#${users.getSerialNumberForUser(s.user)}"
             // On many phones the system, not the dialler, posts the missed call.
@@ -76,6 +84,6 @@ class BadgeService : NotificationListenerService() {
             if (chat != null) { val k = "sc:${s.packageName}/$chat$tail"; out[k] = (out[k] ?: 0) + 1 }
         }
         for (k in summaries) if (k !in out) out[k] = 1
-        Badges.update(edgewise, out)
+        Badges.update(edgewise, out, calls)
     }
 }

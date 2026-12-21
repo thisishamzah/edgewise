@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.17
+- Missed calls go once you've seen them in the Phone app, and, with notification access, once their notification is gone
+- Smaller search bar with its buttons inside it. Settings, Panel, Search bar: size, buttons inside or beside it, which buttons show, and a field that stays hidden until you type
+- Missed calls and events sit at the top of the screen and read downwards, with the apps kept by the search field. Can be switched back
+
 ## 2.16
 - Rearrange pins: press and hold a pin, choose Rearrange pins, then drag them or tap one and then its new place. Also under Settings, Panel
 - Clipboard: a button next to the search field, and a tool you can search for, pin or put on a gesture

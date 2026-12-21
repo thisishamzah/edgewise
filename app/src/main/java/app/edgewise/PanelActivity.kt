@@ -75,6 +75,11 @@ class PanelActivity : Activity(), Asker {
     private var shots: List<Shot> = emptyList()
     /** Android is asking whether a screenshot may be deleted. */
     private var deleting = false
+    private lateinit var pill: LinearLayout
+    private var pillLook: android.graphics.drawable.Drawable? = null
+    private lateinit var find: View
+    /** The search icon was tapped while the field is set to stay hidden. */
+    private var barOpen = false
 
     /** Redraw only if something visible changed, so a refresh never swallows a tap in progress. */
     private val onIndexChange: () -> Unit = { if (!menuOpen && visibleKeys() != drawn) render(keepScroll = true) }
@@ -232,6 +237,7 @@ class PanelActivity : Activity(), Asker {
         arranging = intent.getBooleanExtra("arrange", false)
         allPins = arranging
         picked = null
+        barOpen = false
         showClips = intent.getBooleanExtra("clips", false)
         shots = if (showClips) Clipboard.shots(this, edgewise.store) else emptyList()
         clip = emptyList()
@@ -355,15 +361,21 @@ class PanelActivity : Activity(), Asker {
 
         val row = LinearLayout(this)
         row.setGravity(Gravity.CENTER_VERTICAL)
-        row.setPadding(look.dp(12), look.dp(if (st.fieldTop) 12 else 4), look.dp(6), look.dp(if (st.fieldTop) 4 else 12))
+        row.setPadding(look.dp(12), look.dp(if (st.fieldTop) 10 else 4), look.dp(8), look.dp(if (st.fieldTop) 4 else 10))
         searchRow = row
+        val h = look.dp(when (st.fieldSize) { "large" -> 54; "medium" -> 48; else -> 42 })
+        // The field and, unless asked otherwise, its buttons share one rounded bar.
+        pill = LinearLayout(this)
+        pill.setGravity(Gravity.CENTER_VERTICAL or Gravity.END)
+        pillLook = look.box(if (full) look.fade(look.text, 12) else look.raised, 27)
+        pill.background = pillLook
         field = EditText(this)
         field.hint = "Search or type an action"
         field.setTextColor(look.text)
         field.setHintTextColor(look.muted)
-        field.textSize = 16f
-        field.background = look.box(if (full) look.fade(look.text, 12) else look.raised, 27)
-        field.setPadding(look.dp(20), 0, look.dp(16), 0)
+        field.textSize = if (st.fieldSize == "small") 15f else 16f
+        field.background = null
+        field.setPadding(look.dp(18), 0, look.dp(6), 0)
         field.setSingleLine()
         field.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         field.imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_EXTRACT_UI
@@ -374,17 +386,25 @@ class PanelActivity : Activity(), Asker {
             override fun afterTextChanged(s: Editable?) = render()
         })
         field.setOnTouchListener { _, e -> if (e.actionMasked == MotionEvent.ACTION_UP && !phoneKeys) keys?.visibility = View.VISIBLE; false }
-        row.addView(field, LinearLayout.LayoutParams(0, look.dp(54), 1f))
-        clear = button(R.drawable.ic_close, "Clear") { field.setText("") }
-        callNow = button(R.drawable.ic_call, "Call this number") { dialItem()?.let { launch(it) } }
+        pill.addView(field, LinearLayout.LayoutParams(0, h, 1f))
+        val inside = st.iconsInside
+        fun size(v: View) { v.layoutParams = if (inside) LinearLayout.LayoutParams(look.dp(38), h) else LinearLayout.LayoutParams(look.dp(42), look.dp(46)) }
+        clear = button(R.drawable.ic_close, "Clear") { field.setText("") }.also { it.layoutParams = LinearLayout.LayoutParams(look.dp(38), h) }
+        callNow = button(R.drawable.ic_call, "Call this number") { dialItem()?.let { launch(it) } }.also { it.layoutParams = LinearLayout.LayoutParams(look.dp(38), h) }
         tools = listOfNotNull(if (!st.lens) null else button(R.drawable.ic_lens, "Google Lens") { Lens.open(this, Lens.current(this)); finish() }.also {
             it.setOnLongClickListener { startActivity(PageActivity.open(this, "lens")); finish(); true }
         }, if (!st.clipButton) null else button(R.drawable.ic_clipboard, "Clipboard") { clips(!showClips) },
-            button(R.drawable.ic_grid, "All apps") { showAll = !showAll; showClips = false; if (field.text.isNotEmpty()) field.setText("") else render() },
-            button(R.drawable.ic_gear, "Settings") { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); finish() })
-        row.addView(callNow)
-        row.addView(clear)
-        tools.forEach { row.addView(it) }
+            if (!st.appsButton) null else button(R.drawable.ic_grid, "All apps") { showAll = !showAll; showClips = false; if (field.text.isNotEmpty()) field.setText("") else render() },
+            if (!st.gearButton) null else button(R.drawable.ic_gear, "Settings") { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); finish() })
+        tools.forEach { size(it) }
+        find = button(R.drawable.ic_search, "Show the search field") { barOpen = true; render(keepScroll = true); if (!phoneKeys) keys?.visibility = View.VISIBLE; focusField() }
+        find.layoutParams = LinearLayout.LayoutParams(look.dp(42), look.dp(46))
+        pill.addView(callNow)
+        pill.addView(clear)
+        if (inside) { tools.forEach { pill.addView(it) }; pill.setPadding(0, 0, look.dp(4), 0) }
+        row.addView(find)
+        row.addView(pill, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        if (!inside) tools.forEach { row.addView(it) }
 
         val wide = { LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT) }
         val middle = LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f)
@@ -500,6 +520,12 @@ class PanelActivity : Activity(), Asker {
         keys?.call(calling && edgewise.index.search(q).firstOrNull()?.key == "dial")
         clear.visibility = if (q.isEmpty()) View.GONE else View.VISIBLE
         tools.forEach { it.visibility = if (q.isEmpty()) View.VISIBLE else View.GONE }
+        // Hidden until typing: the field keeps its focus but takes no room, and the search icon stands in.
+        val hide = edgewise.store.fieldShow == "typing" && q.isEmpty() && !barOpen
+        find.visibility = if (hide) View.VISIBLE else View.GONE
+        field.alpha = if (hide) 0f else 1f
+        field.layoutParams = (field.layoutParams as LinearLayout.LayoutParams).apply { width = if (hide) 1 else 0; weight = if (hide) 0f else 1f }
+        pill.background = if (hide) null else pillLook
         if (showClips) clipList(q) else if (typing) results(q) else if (showAll) allApps() else home()
         val bottom = !edgewise.store.fieldTop && (typing || !showAll)
         stickToBottom = bottom && !keepScroll
@@ -573,7 +599,8 @@ class PanelActivity : Activity(), Asker {
         val suggested = suggested()
         val lower = below(pins)
         val blocks = ArrayList<() -> Unit>()
-        fun rows(title: String, list: List<Item>) { if (list.isNotEmpty()) blocks += { section(title); list.forEach { content.addView(removable(resultRow(it, false), it)) } } }
+        val notices = ArrayList<() -> Unit>()
+        fun rows(title: String, list: List<Item>) { if (list.isNotEmpty()) notices += { section(title); list.forEach { content.addView(removable(resultRow(it, false), it)) } } }
         rows("Missed calls", if (st.showMissed) edgewise.index.missed() else emptyList())
         rows("Coming up", edgewise.index.upcoming())
         if (clip.isNotEmpty()) blocks += { copied() }
@@ -602,8 +629,13 @@ class PanelActivity : Activity(), Asker {
             content.addView(t)
         }
         // With the field on top everything is mirrored, so the same things stay next to it.
-        (if (st.fieldTop) blocks.asReversed() else blocks).forEach { it() }
-        if (blocks.isEmpty()) content.addView(note("Every section is switched off. Turn some on in Settings, Panel."))
+        if (st.alertsTop) {
+            // Calls and events read from the top of the screen down; the apps stay by the field.
+            notices.forEach { it() }
+            if (full && !st.fieldTop && notices.isNotEmpty() && blocks.isNotEmpty()) content.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
+            (if (st.fieldTop) blocks.asReversed() else blocks).forEach { it() }
+        } else (notices + blocks).let { if (st.fieldTop) it.asReversed() else it }.forEach { it() }
+        if (blocks.isEmpty() && notices.isEmpty()) content.addView(note("Every section is switched off. Turn some on in Settings, Panel."))
     }
 
     private var hinting = false

@@ -309,6 +309,41 @@ fun main(args: Array<String>) {
         Sim.deny.add("files"); p = open(true); want("asks for files access", texts(p).any { it.startsWith("Tap to allow all files") }, true); Sim.deny.remove("files")
         st.clips = emptyList(); Sim.clip = null
     }
+    guard("missed calls and the search bar") {
+        fun want(what: String, got: Any?, w: Any?) { if (got == w) println("bar ok $what") else problems["bar $what: wanted $w got $got"] = "bar" }
+        val now = System.currentTimeMillis()
+        Sim.calls = listOf(arrayOf<Any?>("+31633334444", "Cas", now - 5000, 2, 0), arrayOf<Any?>("+31633334444", "Cas", now - 10000, 3, 1),
+            arrayOf<Any?>("+31611112222", null, now - 30000, 3, null), arrayOf<Any?>("+31612345678", "Anna", now - 60000, 3, 1), arrayOf<Any?>("+31687654321", "Bob", now - 120000, 3, 0))
+        st.showMissed = true; st.dismissed = emptySet(); st.hidden = emptySet(); app.index.refreshCalls(); settle(app.index)
+        want("seen and called back go", app.index.missed().map { it.title }, listOf("+31611112222", "Anna"))
+        Badges.on = true; Badges.callNotice = false; want("gone with the notification", app.index.missed().size, 0); Badges.callNotice = true; Badges.on = false
+        fun open(): PanelActivity { val p = PanelActivity(); Sim.s(p)["intent"] = Intent().putExtra("left", false).putExtra("type", true); guard("bar panel") { create(p) }; quick(); return p }
+        fun texts(p: PanelActivity) = all(root(p)).filterIsInstance<android.widget.TextView>().map { it.text.toString() }
+        fun btn(p: PanelActivity, cd: String) = all(root(p)).firstOrNull { Sim.s(it)["cd"] == cd }
+        fun wide(e: View) = (Sim.s(e)["lp"] as android.widget.LinearLayout.LayoutParams).weight
+        val keepPins = st.pins; if (st.pins.isEmpty()) st.pins = app.index.apps.take(3).map { it.key }
+        st.headings = true; st.showPins = true; st.layout = "full"; st.offTypes = emptySet(); st.fieldShow = "always"
+        st.fieldTop = true; st.alertsTop = true; var t = texts(open()); want("on top they come first", t.indexOf("Missed calls") in 0 until t.indexOf("Pinned"), true)
+        st.alertsTop = false; t = texts(open()); want("or next to the apps", t.indexOf("Missed calls") > t.indexOf("Pinned"), true)
+        st.fieldTop = false; st.alertsTop = true; t = texts(open()); want("top down", t.indexOf("+31611112222") < t.indexOf("Anna") && t.indexOf("Missed calls") < t.indexOf("Pinned"), true)
+        for (size in listOf("small", "medium", "large")) for (inside in listOf(true, false)) { st.fieldSize = size; st.iconsInside = inside; open() }
+        st.iconsInside = true; var p = open(); val f = all(root(p)).filterIsInstance<android.widget.EditText>().first()
+        val bar = all(root(p)).filterIsInstance<ViewGroup>().first { g -> (0 until g.childCount).any { g.getChildAt(it) === f } }
+        want("buttons in the bar", (0 until bar.childCount).any { bar.getChildAt(it) === btn(p, "All apps") }, true)
+        st.iconsInside = false; p = open(); val f2 = all(root(p)).filterIsInstance<android.widget.EditText>().first()
+        val bar2 = all(root(p)).filterIsInstance<ViewGroup>().first { g -> (0 until g.childCount).any { g.getChildAt(it) === f2 } }
+        want("or beside it", (0 until bar2.childCount).any { bar2.getChildAt(it) === btn(p, "All apps") }, false); st.iconsInside = true
+        want("field takes the room", wide(all(root(p)).filterIsInstance<android.widget.EditText>().first()), 1f)
+        st.fieldShow = "typing"; p = open(); var e = all(root(p)).filterIsInstance<android.widget.EditText>().first()
+        want("field out of sight", wide(e) == 0f && btn(p, "Show the search field") != null, true)
+        e.setText("wh"); quick()
+        want("typing shows it", wide(e), 1f)
+        e.setText(""); quick(); want("empty hides it again", wide(e), 0f)
+        press(btn(p, "Show the search field")!!, "search icon"); quick(); want("search icon opens it", wide(e), 1f); st.fieldShow = "always"
+        st.appsButton = false; st.gearButton = false; st.lens = false; st.clipButton = false; p = open()
+        want("buttons can go", listOf("All apps", "Settings", "Google Lens", "Clipboard").map { btn(p, it) != null }, listOf(false, false, false, false))
+        st.appsButton = true; st.gearButton = true; st.lens = true; st.clipButton = true; st.layout = "panel"; st.pins = keepPins; Sim.calls = null; app.index.refreshCalls(); settle(app.index)
+    }
     guard("calendar ranges") {
         val t1 = System.currentTimeMillis(); settle(app.index); println("waited ${System.currentTimeMillis() - t1} ms for earlier loading")
         st.setGesture("in", "PANEL"); st.offTypes = emptySet(); st.offCalendars = emptySet(); st.hidden = emptySet(); st.showEvents = true; st.showReminders = false; st.showAllDay = true; st.aheadHours = 24; st.aheadMax = 20
