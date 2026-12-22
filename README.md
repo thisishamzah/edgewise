@@ -10,6 +10,7 @@ A panel for Android that opens with a swipe or tap at the edge of the screen. It
 
 1. Open the file on a phone with Android 12 or newer, and allow your browser to install apps when Android asks.
 2. Open Edgewise and turn on the edge bar. Every other permission is optional; [PRIVACY.md](PRIVACY.md) explains each one.
+3. Recommended: turn on **Edgewise gestures** under Accessibility. Without it, Chrome and other apps refuse taps on their permission questions while the bar is on screen. If Android says it's a restricted setting, open Settings, Apps, Edgewise, ⋮, **Allow restricted settings** first.
 
 This is an early version, so expect problems. Updates install over the old version and keep your settings.
 
@@ -23,6 +24,7 @@ This is an early version, so expect problems. Updates install over the old versi
 - **Clipboard**: what you copied and your recent screenshots, to copy again, pin, share or delete
 - **Tools**: screenshot, screen recorder, flashlight, compass, level, ruler, stopwatch, coin, dice
 - **Bar gestures**, themes, and your own rows, columns and padding
+- **Search bar your way**: small, medium or large, buttons inside or beside it, choose which buttons show, or keep the field hidden until you type
 - **Searchable settings**: each result shows its page, heading and current value, and opening one scrolls to it and frames it
 
 ## Screenshots
