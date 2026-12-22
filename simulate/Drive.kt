@@ -344,6 +344,20 @@ fun main(args: Array<String>) {
         want("buttons can go", listOf("All apps", "Settings", "Google Lens", "Clipboard").map { btn(p, it) != null }, listOf(false, false, false, false))
         st.appsButton = true; st.gearButton = true; st.lens = true; st.clipButton = true; st.layout = "panel"; st.pins = keepPins; Sim.calls = null; app.index.refreshCalls(); settle(app.index)
     }
+    guard("bar through accessibility") {
+        fun want(what: String, got: Any?, w: Any?) { if (got == w) println("trusted ok $what") else problems["trusted $what: wanted $w got $got"] = "trusted" }
+        st.edgeOn = true; st.left = true; st.right = false; st.trustedBar = true; st.hideLandscape = false
+        fun type(v: Any) = (v.javaClass.getDeclaredField("lp").apply { isAccessible = true }.get(v) as android.view.WindowManager.LayoutParams).type
+        val live = ReachService::class.java.getDeclaredField("live").apply { isAccessible = true }
+        var svc = EdgeService(); svc.onCreate(); Sim.windows.clear(); svc.onStartCommand(null, 0, 1)
+        want("own window without accessibility", type(Sim.windows.last()), android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY); svc.onDestroy()
+        live.set(null, ReachService())
+        svc = EdgeService(); svc.onCreate(); Sim.windows.clear(); svc.onStartCommand(null, 0, 1)
+        want("trusted window with it", type(Sim.windows.last()), android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+        st.trustedBar = false; Sim.windows.clear(); svc.onStartCommand(null, 0, 1); want("can be switched off", type(Sim.windows.last()), android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY); st.trustedBar = true
+        Sim.windows.clear(); svc.onStartCommand(Intent().setAction(EdgeService.PAUSE), 0, 1); want("hide for a minute", Sim.windows.size, 0)
+        svc.onDestroy(); live.set(null, null)
+    }
     guard("calendar ranges") {
         val t1 = System.currentTimeMillis(); settle(app.index); println("waited ${System.currentTimeMillis() - t1} ms for earlier loading")
         st.setGesture("in", "PANEL"); st.offTypes = emptySet(); st.offCalendars = emptySet(); st.hidden = emptySet(); st.showEvents = true; st.showReminders = false; st.showAllDay = true; st.aheadHours = 24; st.aheadMax = 20

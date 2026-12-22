@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.18
+- With Edgewise gestures (accessibility) on, the edge bar is drawn through it, so Chrome and other apps accept taps on their camera and other permission questions. It then waits for the unlock instead of showing on the lock screen. Settings, Bar, Let permission questions through
+- Hide for a minute, in the Edge bar notification, for when accessibility is off
+
 ## 2.17
 - Missed calls go once you've seen them in the Phone app, and, with notification access, once their notification is gone
 - Smaller search bar with its buttons inside it. Settings, Panel, Search bar: size, buttons inside or beside it, which buttons show, and a field that stays hidden until you type

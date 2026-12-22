@@ -28,7 +28,7 @@ Those you are asked for are optional, and each only adds what it says. The rest 
 | Permission | Why |
 |---|---|
 | Appear on top | Shows the edge bar over other apps |
-| Accessibility | Back, Home, Recent apps, screenshot, lock and power menu. Declared without access to screen content, so Edgewise can't read your screen with it. |
+| Accessibility | Back, Home, Recent apps, screenshot, lock and power menu. Declared without access to screen content, so Edgewise can't read your screen with it. It also draws the edge bar, so apps such as Chrome accept taps on their permission questions. |
 | Notification access | Counts waiting notifications per app and chat, and notices when the missed-call notification is gone. To match chats it looks at each notification's app and shortcut; the text is neither shown nor kept. |
 | Usage access | Recently opened apps, and what you usually open at this hour |
 | Default assistant | Android only shows other apps' shortcuts to the launcher or the assistant |

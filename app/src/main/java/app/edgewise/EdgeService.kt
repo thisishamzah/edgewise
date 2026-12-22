@@ -46,15 +46,26 @@ class EdgeService : Service() {
         ch.setShowBadge(false)
         nm.createNotificationChannel(ch)
         val open = PendingIntent.getActivity(this, 1, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val pause = PendingIntent.getService(this, 2, Intent(this, EdgeService::class.java).setAction(PAUSE), PendingIntent.FLAG_IMMUTABLE)
         startForeground(1, Notification.Builder(this, "edge").setSmallIcon(R.drawable.ic_search)
-            .setContentTitle("Edge bar is on").setContentText("Tap to change it").setContentIntent(open).build())
+            .setContentTitle("Edge bar is on").setContentText("Tap to change it").setContentIntent(open)
+            .addAction(Notification.Action.Builder(null, "Hide for a minute", pause).build()).build())
+        // The bar drawn through accessibility would also show on the lock screen, so it waits for the unlock.
+        val f = android.content.IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT) }
+        registerReceiver(screen, f) // system broadcasts only, so no exported flag is needed
     }
+
+    private val screen = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { place() } }
+    private val main = Handler(Looper.getMainLooper())
+    private val back = Runnable { pausedUntil = 0L; place() }
+    private var pausedUntil = 0L
 
     override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
         if (!edgewise.store.edgeOn || !Settings.canDrawOverlays(this)) {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (i?.action == PAUSE) { pausedUntil = System.currentTimeMillis() + 60_000; main.removeCallbacks(back); main.postDelayed(back, 60_000) }
         place()
         return START_STICKY
     }
@@ -66,12 +77,14 @@ class EdgeService : Service() {
 
     override fun onDestroy() {
         remove()
+        main.removeCallbacks(back)
+        try { unregisterReceiver(screen) } catch (e: IllegalArgumentException) { }
         if (live === this) live = null
         super.onDestroy()
     }
 
     private fun remove() {
-        bars.forEach { try { wm.removeViewImmediate(it) } catch (e: Exception) { } }
+        bars.forEach { try { it.via.removeViewImmediate(it) } catch (e: Exception) { } }
         bars.clear()
     }
 
@@ -80,28 +93,41 @@ class EdgeService : Service() {
         val s = edgewise.store
         if (!s.edgeOn) return
         if (s.hideLandscape && resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) return
+        if (System.currentTimeMillis() < pausedUntil) return
+        if (trusted() != null && (getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked) return
         if (s.left) add(true)
         if (s.right) add(false)
     }
 
+    /**
+     * Apps such as Chrome refuse taps on their permission questions while another app's window is on screen.
+     * A window from the accessibility service counts as trusted, so with it the bar no longer gets in the way.
+     */
+    private fun trusted(): ReachService? = if (edgewise.store.trustedBar) ReachService.service else null
+
     private fun add(left: Boolean) {
         val s = edgewise.store
+        val reach = trusted()
+        val via = (reach?.getSystemService(Context.WINDOW_SERVICE) as? WindowManager) ?: wm
         val look = Look(this)
         val h = look.dp(s.heightDp)
         val lp = WindowManager.LayoutParams(
-            maxOf(look.dp(maxOf(s.touchDp, s.barDp + s.gapDp)), if (s.overBack) minOf(backZone(left) + look.dp(6), look.dp(48)) else 0), h, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            maxOf(look.dp(maxOf(s.touchDp, s.barDp + s.gapDp)), if (s.overBack) minOf(backZone(left) + look.dp(6), look.dp(48)) else 0), h,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, // set again below once it is known whose window this is
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         )
+        lp.type = if (reach != null) WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY else WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         lp.gravity = Gravity.TOP or (if (left) Gravity.LEFT else Gravity.RIGHT)
         lp.y = (room(h) * (if (left) s.posL else s.posR) / 100f).toInt()
         lp.layoutInDisplayCutoutMode = 3 // always: sit against the physical edge
         lp.setFitInsetsTypes(0) // own the exact edge instead of being pushed in by the system bars
         lp.title = "Edgewise bar"
         val v = Bar(this, left, look, lp)
+        v.via = via
         try {
-            wm.addView(v, lp)
+            via.addView(v, lp)
             v.post { v.claimEdge() } // again once attached and measured
             bars += v
         } catch (e: Exception) {
@@ -121,6 +147,8 @@ class EdgeService : Service() {
 
     @SuppressLint("ViewConstructor")
     private class Bar(val svc: EdgeService, val left: Boolean, val look: Look, val lp: WindowManager.LayoutParams) : View(svc) {
+        /** The window manager that holds this bar: Edgewise's own, or the accessibility service's. */
+        lateinit var via: WindowManager
         private val store = svc.edgewise.store
         private val main = Handler(Looper.getMainLooper())
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -212,7 +240,7 @@ class EdgeService : Service() {
                 MotionEvent.ACTION_DOWN -> { y0 = e.rawY; startY = lp.y }
                 MotionEvent.ACTION_MOVE -> {
                     lp.y = (startY + e.rawY - y0).roundToInt().coerceIn(0, svc.room(lp.height))
-                    try { svc.wm.updateViewLayout(this, lp) } catch (x: Exception) { }
+                    try { via.updateViewLayout(this, lp) } catch (x: Exception) { }
                 }
                 MotionEvent.ACTION_UP -> {
                     val pct = (lp.y * 100f / svc.room(lp.height)).roundToInt()
@@ -233,6 +261,10 @@ class EdgeService : Service() {
 
     companion object {
         private var live: EdgeService? = null
+        const val PAUSE = "app.edgewise.PAUSE"
+
+        /** The accessibility service came or went: draw the bar again through the right window manager. */
+        fun reachChanged() { Handler(Looper.getMainLooper()).post { live?.place() } }
 
         /** While true, the bars are highlighted and can be dragged up and down instead of swiped. */
         var placing = false
@@ -264,14 +296,15 @@ class EdgeService : Service() {
 
 /** Optional. Presses Back, Home and so on for a gesture. It is not given any screen content or events. */
 class ReachService : AccessibilityService() {
-    override fun onServiceConnected() { live = this }
+    override fun onServiceConnected() { live = this; EdgeService.reachChanged() }
     override fun onAccessibilityEvent(e: AccessibilityEvent?) = Unit
     override fun onInterrupt() = Unit
-    override fun onUnbind(i: Intent?): Boolean { live = null; return super.onUnbind(i) }
+    override fun onUnbind(i: Intent?): Boolean { live = null; EdgeService.reachChanged(); return super.onUnbind(i) }
 
     companion object {
         private var live: ReachService? = null
         val on get() = live != null
+        val service get() = live
         fun global(action: Int): Boolean = live?.performGlobalAction(action) ?: false
         fun act(a: EdgeAction): Boolean = live?.performGlobalAction(when (a) {
             EdgeAction.BACK -> 1; EdgeAction.HOME -> 2; EdgeAction.RECENTS -> 3; EdgeAction.NOTIFICATIONS -> 4; EdgeAction.QUICK_SETTINGS -> 5

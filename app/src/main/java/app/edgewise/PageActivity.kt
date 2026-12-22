@@ -76,6 +76,11 @@ open class PageActivity : Screen() {
         slider("Thickness", 2, 14, store.barDp, "") { store.barDp = it; sync() }
         slider("Touch width", 10, 40, store.touchDp, "") { store.touchDp = it; sync() }
         toggle("Priority over the back swipe", "Widens the touch area past the zone where your phone listens for back, so swipes along the bar open Edgewise", store.overBack) { store.overBack = it; sync() }
+        toggle("Let permission questions through", if (ReachService.on) "Chrome and other apps ignore taps on Allow while another app draws on screen. This draws the bar through Edgewise gestures instead, which they accept. The bar then waits for you to unlock, and can show over the notification panel."
+            else "Chrome and other apps ignore taps on Allow while another app draws on screen. Turn on Edgewise gestures under Accessibility for this to work. Until then, use Hide for a minute in the Edge bar notification.", store.trustedBar) {
+            store.trustedBar = it; sync()
+            if (it && !ReachService.on) startActivity(open(this, "perms").putExtra("find", "Accessibility"))
+        }
         note("Back keeps working above and below the bar. Android lets an app claim at most 200 of an edge, which is why the bar can't be longer. If taps near the edge get blocked, turn priority off or make the bar shorter.")
         group("Look")
         val swatch = Colours.bar(look, store.barColor)
@@ -821,7 +826,7 @@ open class PageActivity : Screen() {
         line("Keep running", "Stops battery saving from closing the bar. In App info, open Battery and choose Unrestricted.", (getSystemService(POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName)) {
             go(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me()))
         }
-        line("Accessibility", "Only for the Back, Home, Recent apps, screenshot, lock and notification gestures. Edgewise can't read your screen with it.", ReachService.on) { go(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        line("Accessibility", "For the Back, Home, Recent apps, screenshot, lock and notification gestures, and so the bar doesn't block permission questions in apps such as Chrome. Edgewise can't read your screen with it.", ReachService.on) { go(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         group("Search")
         line("Default digital assistant", "Makes every app's live shortcuts available: chats, playlists, pages. Replaces Gemini or Bixby in that role.", idx.deepShortcuts) { assistant() }
         line("Usage access", "Shows apps you opened anywhere on the phone under Recently opened, learns what is usual for the time of day, and ranks the ones you use most first", idx.usageAllowed()) { go(Intent("android.settings.USAGE_ACCESS_SETTINGS", me()), Intent("android.settings.USAGE_ACCESS_SETTINGS")) }
