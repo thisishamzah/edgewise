@@ -77,7 +77,9 @@ class EdgeService : Service() {
 
     override fun onDestroy() {
         remove()
+        status = "Off"
         main.removeCallbacks(back)
+        main.removeCallbacks(unlocked)
         try { unregisterReceiver(screen) } catch (e: IllegalArgumentException) { }
         if (live === this) live = null
         super.onDestroy()
@@ -93,17 +95,34 @@ class EdgeService : Service() {
         val s = edgewise.store
         if (!s.edgeOn) return
         if (s.hideLandscape && resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) return
-        if (System.currentTimeMillis() < pausedUntil) return
-        if (trusted() != null && (getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked) return
+        if (System.currentTimeMillis() < pausedUntil) { status = "Hidden for a minute"; return }
+        main.removeCallbacks(unlocked)
+        if (trusted() != null && (getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked) {
+            // Look again shortly too, in case the phone doesn't announce the unlock.
+            status = "Waiting for you to unlock"
+            if ((getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive) main.postDelayed(unlocked, 2000)
+            return
+        }
         if (s.left) add(true)
         if (s.right) add(false)
+    }
+
+    private val unlocked = Runnable { place() }
+    /** Set when drawing through Edgewise gestures didn't work; then the bar uses Edgewise's own window until the service restarts. */
+    private var trustFailed = false
+
+    private fun fallBack(why: String, e: Throwable? = null) {
+        Log.w("Edgewise", "Bar through accessibility failed: $why", e)
+        trustFailed = true
+        failure = why
+        place()
     }
 
     /**
      * Apps such as Chrome refuse taps on their permission questions while another app's window is on screen.
      * A window from the accessibility service counts as trusted, so with it the bar no longer gets in the way.
      */
-    private fun trusted(): ReachService? = if (edgewise.store.trustedBar) ReachService.service else null
+    private fun trusted(): ReachService? = if (edgewise.store.trustedBar && !trustFailed) ReachService.service else null
 
     private fun add(left: Boolean) {
         val s = edgewise.store
@@ -130,7 +149,12 @@ class EdgeService : Service() {
             via.addView(v, lp)
             v.post { v.claimEdge() } // again once attached and measured
             bars += v
+            status = if (reach != null) "Drawn through Edgewise gestures" else if (failure != null) "Edgewise's own window, because drawing through Edgewise gestures didn't work ($failure)" else "Edgewise's own window"
+            // A window that never appears is as bad as an error: check, and fall back to Edgewise's own window.
+            if (reach != null) main.postDelayed({ if (v in bars && (!v.isAttachedToWindow || v.windowVisibility != View.VISIBLE)) fallBack("the window didn't appear") }, 1500)
         } catch (e: Exception) {
+            if (reach != null) return fallBack(e.javaClass.simpleName, e)
+            status = "Not shown: ${e.javaClass.simpleName}"
             Log.w("Edgewise", "Could not show the bar", e)
         }
     }
@@ -264,7 +288,11 @@ class EdgeService : Service() {
         const val PAUSE = "app.edgewise.PAUSE"
 
         /** The accessibility service came or went: draw the bar again through the right window manager. */
-        fun reachChanged() { Handler(Looper.getMainLooper()).post { live?.place() } }
+        fun reachChanged() { Handler(Looper.getMainLooper()).post { live?.let { it.trustFailed = false; it.place() } } }
+
+        /** How the bar is shown right now, for the Bar settings page. */
+        var status = "Off"
+        private var failure: String? = null
 
         /** While true, the bars are highlighted and can be dragged up and down instead of swiped. */
         var placing = false

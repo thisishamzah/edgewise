@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.19
+- Fix: the bar could disappear when drawn through Edgewise gestures. If that doesn't work, it now uses Edgewise's own window again, and looks again for the unlock in case the phone doesn't announce it
+- Settings, Bar shows how the bar is drawn right now
+
 ## 2.18
 - With Edgewise gestures (accessibility) on, the edge bar is drawn through it, so Chrome and other apps accept taps on their camera and other permission questions. It then waits for the unlock instead of showing on the lock screen. Settings, Bar, Let permission questions through
 - Hide for a minute, in the Edge bar notification, for when accessibility is off

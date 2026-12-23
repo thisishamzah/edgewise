@@ -355,6 +355,11 @@ fun main(args: Array<String>) {
         svc = EdgeService(); svc.onCreate(); Sim.windows.clear(); svc.onStartCommand(null, 0, 1)
         want("trusted window with it", type(Sim.windows.last()), android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
         st.trustedBar = false; Sim.windows.clear(); svc.onStartCommand(null, 0, 1); want("can be switched off", type(Sim.windows.last()), android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY); st.trustedBar = true
+        Sim.windows.clear(); svc.onStartCommand(null, 0, 1); want("status says how", EdgeService.status, "Drawn through Edgewise gestures")
+        Sim.windows.clear(); EdgeService::class.java.getDeclaredMethod("fallBack", String::class.java, Throwable::class.java).apply { isAccessible = true }.invoke(svc, "test", null)
+        want("falls back to its own window", type(Sim.windows.last()), android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+        want("and says why", EdgeService.status.contains("didn't work (test)"), true)
+        Sim.windows.clear(); svc.onStartCommand(null, 0, 1); want("stays on its own window", type(Sim.windows.last()), android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
         Sim.windows.clear(); svc.onStartCommand(Intent().setAction(EdgeService.PAUSE), 0, 1); want("hide for a minute", Sim.windows.size, 0)
         svc.onDestroy(); live.set(null, null)
     }

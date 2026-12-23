@@ -81,6 +81,7 @@ open class PageActivity : Screen() {
             store.trustedBar = it; sync()
             if (it && !ReachService.on) startActivity(open(this, "perms").putExtra("find", "Accessibility"))
         }
+        if (store.edgeOn) note("Right now: ${EdgeService.status}")
         note("Back keeps working above and below the bar. Android lets an app claim at most 200 of an edge, which is why the bar can't be longer. If taps near the edge get blocked, turn priority off or make the bar shorter.")
         group("Look")
         val swatch = Colours.bar(look, store.barColor)
