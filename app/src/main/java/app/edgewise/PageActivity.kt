@@ -194,7 +194,7 @@ open class PageActivity : Screen() {
         row("How far ahead", "In the calendar settings", 0, ahead.firstOrNull { it.first == store.aheadHours }?.second ?: "") { startActivity(open(this, "calendar").putExtra("find", "How far ahead")) }
         choice("Missed calls and events", null, listOf(true to "At the top", false to "Next to the apps"), store.alertsTop) { store.alertsTop = it }
         group("Clipboard")
-        choice("Copied text", "Offers to call, navigate, convert or save what you just copied. Passwords are skipped.",
+        choice("Copied text", "Offers to call, navigate, convert or save what you just copied. Text marked as a password is skipped.",
             listOf("auto" to "Show by itself", "tap" to "Ask first", "off" to "Off"), store.clipMode) { store.clipMode = it }
         toggle("Keep copied text", "Up to 50 items, saved when you open the panel. Never in backups.", store.keepClips) { store.keepClips = it }
         toggle("Screenshots in the clipboard", "From the last two days. Needs all files access.", store.clipShots) {
