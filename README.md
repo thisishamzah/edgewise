@@ -25,6 +25,8 @@ This is an early version, so expect problems. Updates install over the old versi
 - **Tools**: screenshot, screen recorder, flashlight, compass, level, ruler, stopwatch, coin, dice
 - **Bar gestures**, themes, and your own rows, columns and padding
 - **Search bar your way**: small, medium or large, buttons inside or beside it, choose which buttons show, or keep the field hidden until you type
+- **Settings on tabs**: Edge bar, Panel, Search, Actions and General at the bottom, each with its own pages
+- **Lens button your way**: the live Lens camera, a photo, a picture, your last screenshot or just the camera, for a tap and for press and hold
 - **Searchable settings**: each result shows its page, heading and current value, and opening one scrolls to it and frames it
 
 ## Screenshots
@@ -33,9 +35,9 @@ This is an early version, so expect problems. Updates install over the old versi
 |---|---|---|
 | <img src="docs/trip.png" width="250" alt="Typing 'train to utrecht' offers public transport in Google Maps"> | <img src="docs/currency.png" width="250" alt="Typing '100 euro to dollar' shows the amount in US dollars"> | <img src="docs/tools.png" width="250" alt="Searching 'tool' lists internet, level, dice, ruler and more"> |
 
-| Choose what the panel shows | Fit it to one hand |
+| Settings on tabs | Fit it to one hand |
 |---|---|
-| <img src="docs/panel.png" width="250" alt="Panel settings: style, keyboard, darkness, notification counts"> | <img src="docs/space.png" width="250" alt="Space settings: padding on either side, key height, row spacing"> |
+| <img src="docs/panel.png" width="250" alt="Settings, Panel, Content: which apps, calls and events the panel shows, with tabs above and below"> | <img src="docs/space.png" width="250" alt="Settings, Panel, Icons: icon size, row spacing and padding on either side"> |
 
 ## Privacy
 
@@ -89,11 +91,11 @@ To make a key of your own: `keytool -genkeypair -keystore edgewise.keystore -ali
 | `Net.kt`, `Spotify.kt` | All internet use: currency rates, link names, and the Spotify library (sign-in with PKCE, read only) |
 | `Badges.kt` | Counts waiting notifications per app and chat |
 | `Colours.kt` | The colour wheel and colour suggestions |
-| `Lens.kt` | The different ways to open Google Lens, and passing it a photo |
+| `Lens.kt` | What the Lens button can do, opening the Google app's Lens screen, and passing it a photo |
 | `Keys.kt` | The keyboard inside the full-screen overlay |
 | `EdgeService.kt` | The edge bar, its gestures, and the optional accessibility service for Back, Home and so on |
 | `PanelActivity.kt` | The panel |
-| `Screen.kt`, `MainActivity.kt`, `PageActivity.kt` | Settings: building blocks, home page, all other pages |
+| `Screen.kt`, `MainActivity.kt`, `PageActivity.kt` | Settings: building blocks, the tabs and settings search, every page |
 | `Look.kt` | Themes, icons, dialogs |
 | `Entry.kt`, `Reminders.kt` | Assistant role, tile, widget, sharing; reminders kept in the app |
 

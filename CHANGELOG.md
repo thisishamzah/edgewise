@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.20
+- Settings redesigned: five tabs at the bottom (Edge bar, Panel, Search, Actions, General), each with its own pages at the top. Shorter texts, no setting removed
+- A settings search result opens on its tab, with the setting framed
+- The Lens button always opens the Google app's own Lens screen, whatever was chosen before. Another way in is used only if the phone refuses that screen
+- Choose what the Lens button does, for a tap and for press and hold: Google Lens, take a photo first, choose a picture, your last screenshot, just the camera, or ask each time
+
 ## 2.19
 - Fix: the bar could disappear when drawn through Edgewise gestures. If that doesn't work, it now uses Edgewise's own window again, and looks again for the unlock in case the phone doesn't announce it
 - Settings, Bar shows how the bar is drawn right now

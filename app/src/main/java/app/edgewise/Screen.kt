@@ -28,7 +28,7 @@ import android.widget.Toast
 abstract class Screen : Activity() {
     protected lateinit var look: Look
     protected lateinit var body: LinearLayout
-    private lateinit var scroll: ScrollView
+    protected lateinit var scroll: ScrollView
     private var group: LinearLayout? = null
     private var drawnAs = ""
     protected val store get() = edgewise.store
@@ -61,14 +61,19 @@ abstract class Screen : Activity() {
         body = LinearLayout(this)
         body.orientation = LinearLayout.VERTICAL
         scroll.addView(body)
+        setContentView(frame())
+        val lightIcons = 8 or 16 // dark status and navigation icons
+        window.insetsController?.setSystemBarsAppearance(if (look.dark) 0 else lightIcons, lightIcons)
+    }
+
+    /** What goes around the scrolling part. Settings home adds its bars here. */
+    protected open fun frame(): View {
         scroll.setOnApplyWindowInsetsListener { v, i ->
             val s = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
             v.setPadding(s.left + look.dp(16), s.top + look.dp(8), s.right + look.dp(16), s.bottom + look.dp(32))
             i
         }
-        setContentView(scroll)
-        val lightIcons = 8 or 16 // dark status and navigation icons
-        window.insetsController?.setSystemBarsAppearance(if (look.dark) 0 else lightIcons, lightIcons)
+        return scroll
     }
 
     override fun onResume() {
@@ -77,32 +82,37 @@ abstract class Screen : Activity() {
         redraw()
     }
 
-    fun redraw() {
-        val y = scroll.scrollY
+    fun redraw() = redraw(scroll.scrollY)
+
+    protected fun redraw(y: Int) {
         body.removeAllViews()
         group = null
         section = ""
         placed.clear()
-        val top = LinearLayout(this)
-        top.setGravity(Gravity.CENTER_VERTICAL)
-        if (this !is MainActivity) {
-            val back = ImageView(this)
-            back.setImageResource(R.drawable.ic_back)
-            back.setColorFilter(look.text)
-            back.scaleType = ImageView.ScaleType.CENTER
-            back.contentDescription = "Back"
-            back.background = look.tap(0, 24)
-            back.setOnClickListener { finish() }
-            top.addView(back, LinearLayout.LayoutParams(look.dp(48), look.dp(48)).apply { marginStart = -look.dp(12) })
-        }
-        val t = look.label(this, heading, if (this is MainActivity) 34f else 26f, look.text, 2)
-        t.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        t.setPadding(look.dp(if (this is MainActivity) 6 else 4), look.dp(20), 0, look.dp(16))
-        top.addView(t)
-        body.addView(top)
+        if (hasTitle) title()
         draw()
         closeGroup()
         scroll.post { scroll.scrollTo(0, y); pointOut() }
+    }
+
+    protected open val hasTitle = true
+
+    private fun title() {
+        val top = LinearLayout(this)
+        top.setGravity(Gravity.CENTER_VERTICAL)
+        val back = ImageView(this)
+        back.setImageResource(R.drawable.ic_back)
+        back.setColorFilter(look.text)
+        back.scaleType = ImageView.ScaleType.CENTER
+        back.contentDescription = "Back"
+        back.background = look.tap(0, 24)
+        back.setOnClickListener { finish() }
+        top.addView(back, LinearLayout.LayoutParams(look.dp(48), look.dp(48)).apply { marginStart = -look.dp(12) })
+        val t = look.label(this, heading, 26f, look.text, 2)
+        t.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        t.setPadding(look.dp(4), look.dp(20), 0, look.dp(16))
+        top.addView(t)
+        body.addView(top)
     }
 
     /** After arriving from settings search, scrolls the setting into view and marks it for a few seconds. */

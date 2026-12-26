@@ -25,12 +25,56 @@ import android.widget.FrameLayout
 import android.widget.Toast
 import java.io.File
 
-/** Google offers no public way to open Lens' camera from another app, so there are several routes through the Google app and the user can pick. */
+/** Google offers no public way to open Lens' camera from another app. Edgewise uses the Google app's own Lens screen, and other ways in only if that one is missing. */
 object Lens {
     const val GOOGLE = "com.google.android.googlequicksearchbox"
     private const val APP = "com.google.ar.lens"
 
-    class Way(val id: String, val label: String, val detail: String)
+    class Way(val id: String, val label: String)
+
+    /** Something the Lens button can do. */
+    class Choice(val id: String, val label: String, val detail: String, val icon: Int)
+
+    val choices = listOf(
+        Choice("lens", "Google Lens", "The live Lens camera", R.drawable.ic_lens),
+        Choice("snap", "Photo, then Lens", "Take a photo with your own camera and search it", R.drawable.ic_camera),
+        Choice("pick", "Picture, then Lens", "Search a picture you already have", R.drawable.ic_image),
+        Choice("shot", "Last screenshot", "Search your newest screenshot. Needs all files access.", R.drawable.ic_t_shot),
+        Choice("cam", "Camera", "Opens your camera app, without Lens", R.drawable.ic_camera),
+        Choice("ask", "Ask each time", "Choose when you press the button", R.drawable.ic_lens))
+    val settings = Choice("settings", "Lens settings", "Opens these settings", R.drawable.ic_gear)
+
+    fun choice(id: String) = (choices + settings).firstOrNull { it.id == id } ?: choices[0]
+    fun label(id: String) = choice(id).label
+    fun icon(id: String) = choice(id).icon
+
+    /** Does what the user chose. [done] runs once nothing more is needed from the screen that asked. */
+    fun run(a: Activity, look: Look, id: String, done: () -> Unit) {
+        when (id) {
+            "ask" -> {
+                val list = choices.filter { it.id != "ask" }
+                look.pick(a, "Lens", list.map { it.label to it.detail }, -1, null, { n -> a.getDrawable(list[n].icon)?.mutate()?.apply { setTint(look.text) }?.let { android.graphics.drawable.InsetDrawable(it, look.dp(6)) } }) { run(a, look, list[it].id, done) }
+                return
+            }
+            "settings" -> a.startActivity(PageActivity.open(a, "lens"))
+            "snap", "pick" -> if (receiver(a) == null) store(a) else a.startActivity(Intent(a, LensActivity::class.java).putExtra("way", if (id == "snap") "camera" else "photo").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            "shot" -> {
+                val shot = Clipboard.newest(a)
+                if (receiver(a) == null) store(a)
+                else if (shot != null) send(a, shot, a.contentResolver.getType(shot) ?: "image/png")
+                else tell(a, if (android.os.Environment.isExternalStorageManager()) "No screenshot found" else "Turn on all files access under Permissions first")
+            }
+            "cam" -> try { a.startActivity(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { tell(a, "No camera app answered") }
+            else -> open(a)
+        }
+        done()
+    }
+
+    private fun tell(c: Context, s: String) = Toast.makeText(c.applicationContext, s, Toast.LENGTH_LONG).show()
+
+    private fun store(c: Context) = try {
+        c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$GOOGLE")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (e: Exception) { tell(c, "Install or turn on the Google app first") }
 
     private fun installed(c: Context, pkg: String) = try { c.packageManager.getApplicationInfo(pkg, 0).enabled } catch (e: PackageManager.NameNotFoundException) { false }
 
@@ -48,51 +92,43 @@ object Lens {
 
     private fun shortcut(c: Context) = c.edgewise.index.items.firstOrNull { it.kind == Kind.SHORTCUT && it.pkg == GOOGLE && it.title.contains("lens", true) }
 
-    /** Best first. */
+    /** The screen in the Google app that opens the Lens camera and that other apps may start. */
+    fun direct(c: Context): Way? = screens(c).firstOrNull { it.id.endsWith(".DirectLensYoutubeActivity") }
+
+    private fun screens(c: Context): List<Way> = try {
+        c.packageManager.getPackageInfo(GOOGLE, PackageManager.GET_ACTIVITIES).activities.orEmpty().filter { it.exported && it.enabled && it.permission == null && it.name.contains("lens", true) }
+            .sortedBy { if (it.name.contains("DirectLens")) 0 else 1 }.map { Way("screen:${it.name}", it.name.substringAfterLast('.')) }
+    } catch (e: PackageManager.NameNotFoundException) { emptyList() }
+
+    /** Ways to the Lens camera, best first. The direct screen always leads; the others only stand in for it. */
     fun ways(c: Context): List<Way> {
+        val first = direct(c)
         val out = ArrayList<Way>()
-        shortcut(c)?.let { out += Way("shortcut", "Google app: ${it.title}", "The Google app's own shortcut") }
-        if (widgets(c).isNotEmpty() && !c.edgewise.store.lensNoWidget) out += Way("widget", "Google app: Lens button", "Opens the Lens camera, as the Google search bar does")
-        try {
-            c.packageManager.getPackageInfo(GOOGLE, PackageManager.GET_ACTIVITIES).activities?.filter { it.exported && it.enabled && it.permission == null && it.name.contains("lens", true) }
-                ?.sortedBy { if (isDirect(it.name)) 0 else if (it.name.contains("DirectLens")) 1 else 2 }?.forEach {
-                    if (isDirect(it.name)) out.add(0, Way("screen:${it.name}", "Google app: Lens", "Opens the Lens camera directly"))
-                    else out += Way("screen:${it.name}", "Google app: " + it.name.substringAfterLast('.'), "May open Lens directly. Try it.")
-                }
-        } catch (e: PackageManager.NameNotFoundException) { }
-        if (receiver(c) != null) {
-            out += Way("camera", "Google app: take a photo", "Your camera opens, then Lens searches the photo")
-            out += Way("photo", "Google app: choose a photo", "Lens searches a picture you already have")
-        }
-        if (installed(c, APP)) out += Way("app", "Separate Lens app", "Opens the Lens camera")
+        if (first != null) out += first
+        if (shortcut(c) != null) out += Way("shortcut", "The Google app's shortcut")
+        if (installed(c, APP)) out += Way("app", "Separate Lens app")
+        if (widgets(c).isNotEmpty() && !c.edgewise.store.lensNoWidget) out += Way("widget", "Google search bar's Lens button")
+        out += screens(c).filter { it.id != first?.id }
+        if (receiver(c) != null) out += Way("camera", "Photo, then Lens")
         return out
     }
 
-    /** The screen in the Google app that opens the Lens camera and that other apps may start. */
-    private fun isDirect(name: String) = name.endsWith(".DirectLensYoutubeActivity")
+    fun ready(c: Context) = ways(c).isNotEmpty()
 
-    fun current(c: Context): Way? {
-        val w = ways(c)
-        val st = c.edgewise.store
-        val direct = w.firstOrNull { it.id.startsWith("screen:") && isDirect(it.id) }
-        if (direct != null && !st.lensDirect) { st.lensDirect = true; st.lensRoute = direct.id }
-        return w.firstOrNull { it.id == st.lensRoute } ?: direct ?: w.firstOrNull { !it.id.startsWith("screen:") } ?: w.firstOrNull()
-    }
-
-    fun open(c: Context, way: Way?) {
-        if (way?.id == "shortcut") { shortcut(c)?.let { c.edgewise.run(it, c) }; return }
-        val i = when {
-            way == null -> Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$GOOGLE"))
-            way.id == "app" -> c.packageManager.getLaunchIntentForPackage(APP) ?: Intent(Intent.ACTION_MAIN).setClassName(APP, "com.google.vr.apps.ornament.app.lens.LensLauncherActivity")
-            way.id.startsWith("screen:") -> Intent(Intent.ACTION_MAIN).setClassName(GOOGLE, way.id.removePrefix("screen:"))
-            else -> Intent(c, LensActivity::class.java).putExtra("way", way.id)
-        }
-        try {
-            c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    /** Opens the Lens camera, and moves on to the next way if the phone refuses one. */
+    private fun open(c: Context) {
+        for (way in ways(c)) try {
+            if (way.id == "shortcut") { c.edgewise.run(shortcut(c) ?: continue, c); return }
+            c.startActivity(when {
+                way.id == "app" -> c.packageManager.getLaunchIntentForPackage(APP) ?: Intent(Intent.ACTION_MAIN).setClassName(APP, "com.google.vr.apps.ornament.app.lens.LensLauncherActivity")
+                way.id.startsWith("screen:") -> Intent(Intent.ACTION_MAIN).setClassName(GOOGLE, way.id.removePrefix("screen:"))
+                else -> Intent(c, LensActivity::class.java).putExtra("way", way.id)
+            }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
         } catch (e: Exception) {
-            Log.w("Edgewise", "Lens didn't open", e)
-            Toast.makeText(c.applicationContext, "That didn't open Lens. Choose another way in Settings, Google Lens.", Toast.LENGTH_LONG).show()
+            Log.w("Edgewise", "Lens didn't open through ${way.id}", e)
         }
+        store(c)
     }
 
     fun send(c: Activity, picture: Uri, type: String) {
@@ -198,7 +234,7 @@ class LensActivity : Activity() {
         if (code == BIND) {
             val store = edgewise.store
             if (result == RESULT_OK) try { widget() } catch (e: Exception) { Log.w("Edgewise", "Lens widget failed", e); giveUp() }
-            else { host?.deleteAppWidgetId(store.lensWidget); store.lensWidget = 0; say("Lens needs that permission. You can choose another way in Settings, Google Lens."); finish() }
+            else { host?.deleteAppWidgetId(store.lensWidget); store.lensWidget = 0; say("Lens needs that permission"); finish() }
             return
         }
         if (code == CAMERA && PhotoProvider.file(this).length() > 0) Lens.send(this, PhotoProvider.uri(this), "image/jpeg")

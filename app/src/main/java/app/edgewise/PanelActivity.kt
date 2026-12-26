@@ -391,8 +391,8 @@ class PanelActivity : Activity(), Asker {
         fun size(v: View) { v.layoutParams = if (inside) LinearLayout.LayoutParams(look.dp(38), h) else LinearLayout.LayoutParams(look.dp(42), look.dp(46)) }
         clear = button(R.drawable.ic_close, "Clear") { field.setText("") }.also { it.layoutParams = LinearLayout.LayoutParams(look.dp(38), h) }
         callNow = button(R.drawable.ic_call, "Call this number") { dialItem()?.let { launch(it) } }.also { it.layoutParams = LinearLayout.LayoutParams(look.dp(38), h) }
-        tools = listOfNotNull(if (!st.lens) null else button(R.drawable.ic_lens, "Google Lens") { Lens.open(this, Lens.current(this)); finish() }.also {
-            it.setOnLongClickListener { startActivity(PageActivity.open(this, "lens")); finish(); true }
+        tools = listOfNotNull(if (!st.lens) null else button(Lens.icon(st.lensTap), Lens.label(st.lensTap)) { Lens.run(this, look, st.lensTap) { finish() } }.also {
+            it.setOnLongClickListener { Lens.run(this, look, st.lensHold) { finish() }; true }
         }, if (!st.clipButton) null else button(R.drawable.ic_clipboard, "Clipboard") { clips(!showClips) },
             if (!st.appsButton) null else button(R.drawable.ic_grid, "All apps") { showAll = !showAll; showClips = false; if (field.text.isNotEmpty()) field.setText("") else render() },
             if (!st.gearButton) null else button(R.drawable.ic_gear, "Settings") { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); finish() })
@@ -635,7 +635,7 @@ class PanelActivity : Activity(), Asker {
             if (full && !st.fieldTop && notices.isNotEmpty() && blocks.isNotEmpty()) content.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
             (if (st.fieldTop) blocks.asReversed() else blocks).forEach { it() }
         } else (notices + blocks).let { if (st.fieldTop) it.asReversed() else it }.forEach { it() }
-        if (blocks.isEmpty() && notices.isEmpty()) content.addView(note("Every section is switched off. Turn some on in Settings, Panel."))
+        if (blocks.isEmpty() && notices.isEmpty()) content.addView(note("Every section is switched off. Turn some on in Settings, Panel, Content."))
     }
 
     private var hinting = false
@@ -764,7 +764,7 @@ class PanelActivity : Activity(), Asker {
         (if (st.fieldTop) sorted else sorted.asReversed()).forEach { content.addView(it) }
         if (rows.isEmpty()) content.addView(note(when {
             q.isNotBlank() -> "Nothing copied matches \"$q\"."
-            !st.keepClips -> "Keeping copied text is off. Turn it on in Settings, Panel."
+            !st.keepClips -> "Keeping copied text is off. Turn it on in Settings, Panel, Content."
             else -> "Nothing here yet. Text you copy is added the next time you open the panel."
         }))
         if (q.isBlank() && st.clipShots && !android.os.Environment.isExternalStorageManager()) {

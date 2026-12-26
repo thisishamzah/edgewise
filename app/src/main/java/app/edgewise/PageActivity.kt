@@ -9,19 +9,30 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.widget.LinearLayout
 
-/** Every settings page below the home page. The intent says which one. */
+/** One of the main tabs in settings, with the pages on it: name of the page, and what its own tab says. */
+class Tab(val name: String, val icon: Int, val pages: List<Pair<String, String>>)
+
+val tabs = listOf(
+    Tab("Edge bar", R.drawable.ic_bar, listOf("bar" to "Place", "barlook" to "Look", "gestures" to "Gestures", "touch" to "Touch")),
+    Tab("Panel", R.drawable.ic_panel, listOf("layout" to "Layout", "shows" to "Content", "field" to "Search bar", "icons" to "Icons", "sizes" to "Rows")),
+    Tab("Search", R.drawable.ic_search, listOf("search" to "Results", "apps" to "Apps", "engines" to "Engines", "aliases" to "Aliases")),
+    Tab("Actions", R.drawable.ic_bolt, listOf("actions" to "Typed", "lens" to "Lens", "tools" to "Tools", "money" to "Currency", "kept" to "Saved")),
+    Tab("General", R.drawable.ic_gear, listOf("theme" to "Theme", "perms" to "Permissions", "data" to "Backup", "help" to "Examples"))
+)
+
+/** Every settings page. The intent says which one. [MainActivity] shows most of them on tabs; the rest open by themselves. */
 open class PageActivity : Screen() {
     /** Which page is being drawn. Settings search changes it while it looks through them all. */
     private var other: String? = null
     private val name get() = other ?: intent.getStringExtra("page") ?: ""
     override val pageName get() = name
     private val arg get() = intent.getStringExtra("arg") ?: ""
-    private var filter = ""
+    protected var filter = ""
     protected val idx get() = edgewise.index
 
     protected fun titleOf(page: String) = when (page) {
-        "bar" -> "Bar"; "gestures" -> "Gestures"; "panel" -> "Panel"; "theme" -> "Theme"; "search" -> "What search shows"; "folders" -> if (arg.isEmpty()) "File folders" else arg.trimEnd('/')
-        "spotify" -> "Spotify"; "people" -> "Contacts"; "person" -> idx[arg]?.title ?: "Contact"; "files" -> "Files"; "phone" -> "Phone settings"; "lens" -> "Google Lens"; "choose" -> Kind.valueOf(arg).label; "new" -> "Create a shortcut"
+        "bar" -> "Edge bar"; "barlook" -> "Bar look"; "touch" -> "Touch"; "gestures" -> "Gestures"; "layout" -> "Panel layout"; "shows" -> "What the panel shows"; "field" -> "Search bar"; "icons" -> "Icons and space"; "theme" -> "Theme"; "search" -> "What search shows"; "folders" -> if (arg.isEmpty()) "File folders" else arg.trimEnd('/')
+        "spotify" -> "Spotify"; "people" -> "Contacts"; "person" -> idx[arg]?.title ?: "Contact"; "files" -> "Files"; "phone" -> "Phone settings"; "lens" -> "Lens button"; "choose" -> Kind.valueOf(arg).label; "new" -> "Create a shortcut"
         "apps" -> "Apps and shortcuts"; "app" -> appItem()?.title ?: "App"; "aliases" -> "Aliases"; "engines" -> "Search engines"; "actions" -> "Typed actions"; "money" -> "Currency"; "currencies" -> "Choose currencies"; "calendar" -> "Calendar"; "calls" -> "Missed calls"; "sizes" -> "Rows and columns"; "tools" -> "Tools"
         "kept" -> "Kept in Edgewise"; "perms" -> "Permissions"; "data" -> "Backup and privacy"; else -> "What you can type"
     }
@@ -31,7 +42,7 @@ open class PageActivity : Screen() {
     protected fun everySetting(): List<Found> {
         val out = ArrayList<Found>()
         collecting = out
-        for (p in listOf("bar", "gestures", "panel", "sizes", "tools", "theme", "search", "engines", "actions", "money", "calendar", "people", "files", "phone", "lens", "calls", "perms", "new", "data", "help")) { other = p; section = ""; try { page() } catch (e: Exception) { }; out += Found(titleOf(p), "Settings page", p, "", "page") }
+        for (p in listOf("bar", "barlook", "gestures", "touch", "layout", "shows", "field", "icons", "sizes", "tools", "theme", "search", "engines", "actions", "money", "calendar", "people", "files", "phone", "lens", "calls", "perms", "new", "data", "help")) { other = p; section = ""; try { page() } catch (e: Exception) { }; out += Found(titleOf(p), "Settings page", p, "", "page") }
         other = null
         collecting = null
         for ((t, d, p) in listOf(Triple("Apps and shortcuts", "Choose shortcuts per app", "apps"), Triple("Aliases", "Short words that open something", "aliases"), Triple("Spotify", "Connect your library: playlists, albums, artists, podcasts", "spotify"),
@@ -42,7 +53,7 @@ open class PageActivity : Screen() {
     override fun draw() = page()
 
     private fun page() = when (name) {
-        "bar" -> bar(); "gestures" -> gestures(); "panel" -> panel(); "theme" -> theme(); "search" -> search(); "folders" -> folders(); "apps" -> apps(); "app" -> app()
+        "bar" -> bar(); "barlook" -> barLook(); "touch" -> touch(); "gestures" -> gestures(); "layout" -> layout(); "shows" -> shows(); "field" -> field(); "icons" -> icons(); "theme" -> theme(); "search" -> search(); "folders" -> folders(); "apps" -> apps(); "app" -> app()
         "aliases" -> aliases(); "engines" -> engines(); "actions" -> actions(); "money" -> money(); "currencies" -> currencies(); "calendar" -> calendar(); "calls" -> calls(); "sizes" -> sizes(); "tools" -> tools(); "kept" -> kept(); "spotify" -> spotify(); "people" -> people(); "person" -> person(); "files" -> files(); "phone" -> phone(); "lens" -> lens(); "choose" -> choose(); "new" -> create(); "perms" -> perms(); "data" -> data(); else -> help()
     }
 
@@ -63,27 +74,27 @@ open class PageActivity : Screen() {
     // ---- Edge and panel ------------------------------------------------------------------------
 
     private fun bar() {
+        val overlay = Settings.canDrawOverlays(this)
         group()
-        toggle("Right edge", null, store.right) { store.right = it; sync(); redraw() }
-        toggle("Left edge", null, store.left) { store.left = it; sync(); redraw() }
-        toggle("Drag bars into place", "While this is on, drag the highlighted bar up or down. Swipes are paused.", EdgeService.placing) { EdgeService.placing = it; if (!it) redraw() }
-        group("Place")
+        toggle("Edge bar", if (overlay) "Swipe in from the side of the screen" else "Needs permission to appear on top of other apps", store.edgeOn && overlay, R.drawable.ic_bar) { on ->
+            store.edgeOn = on
+            if (on && !overlay) go(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, me())) else sync()
+        }
+        if (store.edgeOn && overlay) note("Right now: ${EdgeService.status}")
+        group("Where")
+        choice("Side", null, listOf("right" to "Right", "left" to "Left", "both" to "Both"), if (store.left && store.right) "both" else if (store.left) "left" else "right") {
+            store.left = it != "right"; store.right = it != "left"; sync()
+        }
+        toggle("Drag it into place", "Drag the highlighted bar up or down. Swipes are paused meanwhile.", EdgeService.placing) { EdgeService.placing = it; if (!it) redraw() }
         if (store.right) slider("Right bar height on screen", 0, 100, store.posR, "%") { store.posR = it; sync() }
         if (store.left) slider("Left bar height on screen", 0, 100, store.posL, "%") { store.posL = it; sync() }
         slider("Distance from the edge", 0, 12, store.gapDp, "") { store.gapDp = it; sync() }
-        group("Size")
-        slider("Length", 60, 200, store.heightDp, "") { store.heightDp = it; sync() }
-        slider("Thickness", 2, 14, store.barDp, "") { store.barDp = it; sync() }
-        slider("Touch width", 10, 40, store.touchDp, "") { store.touchDp = it; sync() }
-        toggle("Priority over the back swipe", "Widens the touch area past the zone where your phone listens for back, so swipes along the bar open Edgewise", store.overBack) { store.overBack = it; sync() }
-        toggle("Let permission questions through", if (ReachService.on) "Chrome and other apps ignore taps on Allow while another app draws on screen. This draws the bar through Edgewise gestures instead, which they accept. The bar then waits for you to unlock, and can show over the notification panel."
-            else "Chrome and other apps ignore taps on Allow while another app draws on screen. Turn on Edgewise gestures under Accessibility for this to work. Until then, use Hide for a minute in the Edge bar notification.", store.trustedBar) {
-            store.trustedBar = it; sync()
-            if (it && !ReachService.on) startActivity(open(this, "perms").putExtra("find", "Accessibility"))
-        }
-        if (store.edgeOn) note("Right now: ${EdgeService.status}")
-        note("Back keeps working above and below the bar. Android lets an app claim at most 200 of an edge, which is why the bar can't be longer. If taps near the edge get blocked, turn priority off or make the bar shorter.")
-        group("Look")
+        toggle("Hide in landscape", "For games and video", store.hideLandscape) { store.hideLandscape = it; sync() }
+        note("If Samsung's own Edge panel overlaps, move one of them. Samsung's is in Settings, Display, Edge panels.")
+    }
+
+    private fun barLook() {
+        group()
         val swatch = Colours.bar(look, store.barColor)
         pictured("Colour", "Colour wheel, with suggestions from your wallpaper", Colours.name(store.barColor), { look.box(swatch, 20) }) {
             look.pick(this, "Bar colour", listOf("Theme colour" to "Follows your theme", "Choose a colour" to "Wheel and suggestions"), if (store.barColor == "accent") 0 else 1, null) { n ->
@@ -96,18 +107,31 @@ open class PageActivity : Screen() {
             }
         }
         slider("Visibility", 0, 100, store.opacityPct, "%") { store.opacityPct = it; sync() }
-        toggle("Hide in landscape", "For games and video", store.hideLandscape) { store.hideLandscape = it; sync() }
-        note("If Samsung's own Edge panel overlaps, move one of them. Samsung's is in Settings, Display, Edge panels.")
+        slider("Length", 60, 200, store.heightDp, "") { store.heightDp = it; sync() }
+        slider("Thickness", 2, 14, store.barDp, "") { store.barDp = it; sync() }
+        note("Android lets an app claim at most 200 of an edge, which is why the bar can't be longer.")
+    }
+
+    private fun touch() {
+        group("Swipes and taps")
+        slider("Swipe distance", 14, 80, store.swipeDp, "") { store.swipeDp = it }
+        slider("Touch width", 10, 40, store.touchDp, "") { store.touchDp = it; sync() }
+        toggle("Vibrate", null, store.haptics) { store.haptics = it }
+        note("A shorter distance reacts sooner. A longer one makes the up and down swipes easier to tell apart.")
+        group("Getting along with other apps")
+        toggle("Priority over the back swipe", "Swipes along the bar open Edgewise. Back keeps working above and below it.", store.overBack) { store.overBack = it; sync() }
+        toggle("Let permission questions through", if (ReachService.on) "So Allow buttons in Chrome and other apps work while the bar is on. The bar then waits for you to unlock."
+            else "So Allow buttons in Chrome and other apps work while the bar is on. Needs Edgewise gestures under Accessibility.", store.trustedBar) {
+            store.trustedBar = it; sync()
+            if (it && !ReachService.on) startActivity(open(this, "perms").putExtra("find", "Accessibility"))
+        }
+        note("If taps near the edge get blocked, turn priority off or make the bar shorter. Hide for a minute, in the Edge bar notification, takes the bar away for a moment.")
     }
 
     private fun gestures() {
         group()
         for ((dir, title) in edgeGestures) row(title, null, 0, describe(store.gesture(dir))) { pickGesture(dir, title) }
-        group("Feel")
-        slider("Swipe distance", 14, 80, store.swipeDp, "") { store.swipeDp = it }
-        toggle("Vibrate", null, store.haptics) { store.haptics = it }
         note("Tap works on the part right at the edge, so touches further in don't open Edgewise by accident. If Double tap is in use, a single tap waits a moment to see whether a second one follows.")
-        note("A shorter distance reacts sooner. A longer one makes the up and down swipes easier to tell apart.")
     }
 
     private fun describe(g: String) = if (g.startsWith("item:")) idx[g.removePrefix("item:")]?.title ?: "Missing item" else EdgeAction.valueOf(g).label
@@ -129,77 +153,83 @@ open class PageActivity : Screen() {
         }
     }
 
-    private fun panel() {
-        group("Style")
-        choice("Opens as", "Full screen puts large results over the app you're in", listOf("full" to "Full screen", "panel" to "Panel at the edge"), store.layout) { store.layout = it }
-        if (store.layout == "full") {
-            toggle("Built-in keyboard", "Opens instantly. Off uses your phone's keyboard.", store.ownKeys) { store.ownKeys = it }
-            slider("Darkness", 50, 97, store.fullPct, "%") { store.fullPct = it }
+    private fun layout() {
+        val full = store.layout == "full"
+        group()
+        choice("Opens as", null, listOf("full" to "Full screen", "panel" to "Panel at the edge"), store.layout) { store.layout = it }
+        if (full) slider("Darkness", 50, 97, store.fullPct, "%") { store.fullPct = it }
+        else {
+            choice("Side", null, listOf("swipe" to "Where I swipe", "right" to "Right", "left" to "Left", "center" to "Centre"), store.side) { store.side = it }
+            slider(if (store.fieldTop) "Distance from the top" else "Distance from the bottom", 0, 60, store.liftPct, "%") { store.liftPct = it }
+            slider("Width", 60, 100, store.widthPct, "%") { store.widthPct = it }
+            slider("Greatest height", 40, 100, store.maxPct, "%") { store.maxPct = it }
+            note("You can also drag the panel by the small line at its edge.")
         }
-        toggle("Notification counts on icons", if (Badges.allowed(this)) null else "Missed calls show already. For other apps, turn on notification access under Permissions.", store.badges) {
-            store.badges = it
-            if (it && !Badges.allowed(this)) page("perms")
+        if (full) {
+            group("Keyboard")
+            toggle("Built-in keyboard", "Opens instantly. Off uses your phone's keyboard.", store.ownKeys) { store.ownKeys = it; redraw() }
+            choice("When it shows", "Opening it later leaves more room for icons", listOf("now" to "At once", "tap" to "When I tap the search field"), store.keysWhen) { store.keysWhen = it }
+            if (store.ownKeys) slider("Height of the keys", 38, 56, store.keyDp, "") { store.keyDp = it }
         }
-        toggle("Recent searches", "The words above the search field", store.keepRecent) { store.keepRecent = it; if (!it) store.recent = emptyList() }
-        group("Search bar")
-        choice("Size", null, listOf("small" to "Small", "medium" to "Medium", "large" to "Large"), store.fieldSize) { store.fieldSize = it }
-        choice("Search field", "Hidden: a search icon stands in, and the field appears as soon as you type", listOf("always" to "Always shown", "typing" to "Hidden until you type"), store.fieldShow) { store.fieldShow = it }
-        choice("Buttons", null, listOf(true to "In the search bar", false to "Beside it"), store.iconsInside) { store.iconsInside = it }
-        toggle("Google Lens", null, store.lens) { store.lens = it }
-        toggle("Clipboard", "Also a tool you can search for, pin or put on a gesture", store.clipButton) { store.clipButton = it }
-        toggle("All apps", null, store.appsButton) { store.appsButton = it }
-        toggle("Settings", "Without it, open settings from the Edgewise app icon", store.gearButton) { store.gearButton = it }
-        group("Shows")
-        missedCalls()
-        upcomingEvents()
-        choice("Missed calls and events", if (store.layout == "full") "At the top they read from the top down, with the apps kept by the search field" else null,
-            listOf(true to "At the top", false to "Next to the apps"), store.alertsTop) { store.alertsTop = it }
-        toggle("Reminders", "The ones kept in Edgewise. Reminders saved to your calendar count as events.", store.showReminders) { store.showReminders = it }
-        toggle("Usual for now", if (idx.usageAllowed()) "Learned by itself from the hours and days you open each app, and what you opened before" else "Learns from what you open here. Turn on usage access to learn from your whole phone.", store.showNow) {
+    }
+
+    private fun shows() {
+        group("Apps")
+        toggle("Pinned", null, store.showPins) { store.showPins = it }
+        if (store.pins.size > 1) row("Rearrange pinned", "Drag them into a new order on the panel") { startActivity(PanelActivity.intent(this, false, store.side == "left").putExtra("arrange", true)) }
+        toggle("Usual for now", if (idx.usageAllowed()) "What you usually open at this hour" else "Learns from what you open here. Turn on usage access to learn from your whole phone.", store.showNow) {
             store.showNow = it
             if (it && !idx.usageAllowed()) startActivity(open(this, "perms").putExtra("find", "Usage access"))
         }
-        choice("Copied text", "Offers to call, navigate, convert or save what you copied in the last 10 minutes. Android shows a short message when Edgewise reads it. Text marked as a password is skipped.",
+        choice("Below your pins", null, listOf("recent" to "Recently opened", "often" to "Often used", "none" to "Nothing"), store.below) { store.below = it }
+        toggle("Show everything once", "Leaves pinned and usual apps out of the recent ones", store.noDoubles) { store.noDoubles = it }
+        toggle("Notification counts on icons", if (Badges.allowed(this)) null else "Missed calls show already. Other apps need notification access.", store.badges) {
+            store.badges = it
+            if (it && !Badges.allowed(this)) page("perms")
+        }
+        group("Coming up")
+        missedCalls()
+        upcomingEvents()
+        toggle("Reminders", "The ones kept in Edgewise", store.showReminders) { store.showReminders = it }
+        row("How far ahead", "In the calendar settings", 0, ahead.firstOrNull { it.first == store.aheadHours }?.second ?: "") { startActivity(open(this, "calendar").putExtra("find", "How far ahead")) }
+        choice("Missed calls and events", null, listOf(true to "At the top", false to "Next to the apps"), store.alertsTop) { store.alertsTop = it }
+        group("Clipboard")
+        choice("Copied text", "Offers to call, navigate, convert or save what you just copied. Passwords are skipped.",
             listOf("auto" to "Show by itself", "tap" to "Ask first", "off" to "Off"), store.clipMode) { store.clipMode = it }
-        toggle("Keep copied text", "In the clipboard, up to 50 items. Android lets Edgewise see only the last thing you copied, and only while the panel is open. Never in backups.", store.keepClips) { store.keepClips = it }
+        toggle("Keep copied text", "Up to 50 items, saved when you open the panel. Never in backups.", store.keepClips) { store.keepClips = it }
         toggle("Screenshots in the clipboard", "From the last two days. Needs all files access.", store.clipShots) {
             store.clipShots = it
             if (it && !Environment.isExternalStorageManager()) startActivity(open(this, "perms").putExtra("find", "All files access"))
         }
-        choice("Below the line", "Recently opened covers the whole phone once usage access is on", listOf("recent" to "Recently opened", "often" to "Often used", "none" to "Nothing"), store.below) { store.below = it }
-        toggle("Pinned", "Above the line", store.showPins) { store.showPins = it }
-        if (store.pins.size > 1) row("Rearrange pinned", "Drag them into a new order on the panel, or tap one and then its new place") { startActivity(PanelActivity.intent(this, false, store.side == "left").putExtra("arrange", true)) }
-        row("How far ahead", "For events and reminders. In the calendar settings.", 0, ahead.firstOrNull { it.first == store.aheadHours }?.second ?: "") { startActivity(open(this, "calendar").putExtra("find", "How far ahead")) }
-        if (store.layout != "full") {
-        group("Place")
-        choice("Side", null, listOf("swipe" to "Where I swipe", "right" to "Right", "left" to "Left", "center" to "Centre"), store.side) { store.side = it }
-        choice("Search field", "The best match sits next to it", listOf(false to "Bottom", true to "Top"), store.fieldTop) { store.fieldTop = it }
-        slider(if (store.fieldTop) "Distance from the top" else "Distance from the bottom", 0, 60, store.liftPct, "%") { store.liftPct = it }
-        note("You can also drag the panel by the small line at its edge.")
-        group("Size")
-        slider("Width", 60, 100, store.widthPct, "%") { store.widthPct = it }
-        slider("Greatest height", 40, 100, store.maxPct, "%") { store.maxPct = it }
-        } else {
-            group("Search field")
-            choice("Search field", "The best match sits next to it", listOf(false to "Bottom", true to "Top"), store.fieldTop) { store.fieldTop = it }
-        }
+    }
+
+    private fun field() {
+        group()
+        choice("Size", null, listOf("small" to "Small", "medium" to "Medium", "large" to "Large"), store.fieldSize) { store.fieldSize = it }
+        choice("Place", "The best match sits next to it", listOf(false to "Bottom", true to "Top"), store.fieldTop) { store.fieldTop = it }
+        choice("Search field", "Hidden: it appears as soon as you type", listOf("always" to "Always shown", "typing" to "Hidden until you type"), store.fieldShow) { store.fieldShow = it }
+        toggle("Recent searches", "What you typed before, next to the search field. Press and hold one to remove it.", store.keepRecent) { store.keepRecent = it; if (!it) store.recent = emptyList() }
+        group("Buttons")
+        choice("Where they sit", null, listOf(true to "In the search bar", false to "Beside it"), store.iconsInside) { store.iconsInside = it }
+        toggle("Lens", null, store.lens, Lens.icon(store.lensTap)) { store.lens = it }
+        toggle("Clipboard", null, store.clipButton, R.drawable.ic_clipboard) { store.clipButton = it }
+        toggle("All apps", null, store.appsButton, R.drawable.ic_grid) { store.appsButton = it }
+        toggle("Settings", "Without it, open settings from the Edgewise app icon", store.gearButton, R.drawable.ic_gear) { store.gearButton = it }
+        row("What the Lens button does", null, 0, Lens.label(store.lensTap)) { page("lens") }
+    }
+
+    private fun icons() {
         group("Icons")
-        val fits = Space(this, store)
-        row("Rows, columns and number of items", "For usual, pinned and recent items separately. ${fits.cols} columns and ${fits.rows} rows fit on this phone.") { page("sizes") }
         slider("Icon size", 36, 64, store.iconDp, "") { store.iconDp = it }
         toggle("Names under icons", null, store.labels) { store.labels = it }
+        toggle("Section names", "Such as Pinned and Usual for now", store.headings) { store.headings = it }
         group("Space")
+        slider("Space between rows", 0, 16, store.airDp, "") { store.airDp = it }
         if (store.layout == "full") {
             slider("Padding away from your thumb", 0, 200, store.farDp, "") { store.farDp = it }
             slider("Padding on your thumb's side", 0, 80, store.nearDp, "") { store.nearDp = it }
-            toggle("Also for the keyboard and All apps", "Gives the search field, the keyboard and All apps the same padding", store.oneHand) { store.oneHand = it }
-            choice("Keyboard", "Opening it later leaves more room for icons", listOf("now" to "Show at once", "tap" to "When I tap the search field"), store.keysWhen) { store.keysWhen = it }
-            if (store.ownKeys) slider("Height of the keys", 38, 56, store.keyDp, "") { store.keyDp = it }
+            toggle("Also for the keyboard and All apps", "Gives them and the search field the same padding", store.oneHand) { store.oneHand = it }
         }
-        slider("Space between rows", 0, 16, store.airDp, "") { store.airDp = it }
-        toggle("Section names", "Such as Pinned and Usual for now", store.headings) { store.headings = it }
-        toggle("Show everything once", "Leaves pinned and usual apps out of the recent ones. Off shows your latest apps as they are.", store.noDoubles) { store.noDoubles = it }
-        button("Try the panel") { tryPanel() }
     }
 
     private val ahead = listOf(6 to "6 hours", 12 to "12 hours", 24 to "1 day", 48 to "2 days", 72 to "3 days", 168 to "1 week", 336 to "2 weeks", 744 to "1 month", -1 to "All future events")
@@ -217,7 +247,7 @@ open class PageActivity : Screen() {
     private fun tools() {
         note("Type a tool's name, pin it, or find them all at the top of All apps. You can also choose one for a bar gesture.")
         group()
-        toggle("Tools in the panel", "A row of their own. Set its size under Rows and columns.", store.showTools) { store.showTools = it }
+        toggle("Tools in the panel", "A row of their own. Set its size under Panel, Rows.", store.showTools) { store.showTools = it }
         row("Choose tools", "Hide the ones you don't use") { page("choose", "TOOL") }
         group("Screen recorder")
         toggle("Record the microphone", "Off records without sound. Android doesn't let Edgewise record the sound of calls, and some apps hide their picture.", store.recordSound) { store.recordSound = it }
@@ -250,10 +280,9 @@ open class PageActivity : Screen() {
         note(if (total > fits.rows) "Together up to $total rows, so you need to scroll for some of them." else "Together up to $total of ${fits.rows} rows, so everything fits without scrolling. Missed calls and events take extra room.")
         group("All apps")
         choice("All apps columns", null, (minOf(3, fits.namedCols)..fits.namedCols).map { it to "$it" }, minOf(store.gridCols, fits.namedCols)) { store.gridCols = it }
-        button("Try the panel") { tryPanel() }
     }
 
-    private fun tryPanel() = startActivity(PanelActivity.intent(this, false, store.left && !store.right))
+    protected fun tryPanel() = startActivity(PanelActivity.intent(this, false, store.left && !store.right))
 
     private fun theme() {
         fun apply() { IconLoader.clear(); sync(); recreate() }
@@ -269,7 +298,6 @@ open class PageActivity : Screen() {
         slider("Opacity", 50, 100, store.opaquePct, "%") { store.opaquePct = it }
         slider("Dim the screen behind", 0, 80, store.dimPct, "%") { store.dimPct = it }
         toggle("Blur the screen behind", "Off in power saving mode", store.blur) { store.blur = it }
-        button("Try the panel") { tryPanel() }
     }
 
     // ---- Search --------------------------------------------------------------------------------
@@ -287,9 +315,8 @@ open class PageActivity : Screen() {
         group("Answers")
         for ((k, t, d) in listOf(Triple("ACTIONS", "Typed actions", "Reminders, events, notes, timers, calls"), Triple("TOOLS", "Sums, units and dates", null), Triple("CURRENCY", "Currency", null)))
             toggle(t, d, k !in store.offTypes) { store.offTypes = flip(store.offTypes, k, !it) }
-        group("While you search")
-        toggle("Recent searches", "Show what you typed before, next to the search field. Press and hold one to remove it.", store.keepRecent) { store.keepRecent = it; if (!it) store.recent = emptyList() }
         val hidden = store.hidden
+        if (hidden.isNotEmpty()) group("Hidden")
         if (hidden.isNotEmpty()) row("Hidden items", if (hidden.size == 1) "1 item" else "${hidden.size} items", 0, "Show again") {
             val keys = hidden.toList()
             look.pick(this, "Show again", listOf("All of them" to "") + keys.map { (idx[it]?.title ?: "Removed item") to (idx[it]?.subtitle ?: "") }, -1, null, { n -> if (n == 0) null else idx[keys[n - 1]]?.icon?.invoke() }) { n ->
@@ -335,7 +362,7 @@ open class PageActivity : Screen() {
         for (f in Index.features) {
             val about = when (f) {
                 "calendar" -> "Which events show, and how far ahead"; "people" -> "Who shows up, and how to call or message each person"; "files" -> "Which folders, kinds and files show up"
-                "lens" -> "The Lens button"; "calls" -> "Missed calls"; "phone" -> "Which settings pages show up"; else -> "Playlists, albums, artists and podcasts"
+                "lens" -> "What the Lens button does"; "calls" -> "Whether they show on the panel"; "phone" -> "Which settings pages show up"; else -> "Playlists, albums, artists and podcasts"
             }
             val a = idx.homeOf(f)
             if (a != null) item(a, about) { startActivity(open(this, "app", a.pkg).putExtra("key", a.key)) } else if (f != "spotify") row(titleOf(f), about) { page(f) }
@@ -613,17 +640,23 @@ open class PageActivity : Screen() {
     }
 
     private fun lens() {
-        group(if (inApp) "Google Lens" else null)
+        group(if (inApp) "Lens button" else null)
         toggle("Show the Lens button", "Next to the search field", store.lens) { store.lens = it }
-        val ways = Lens.ways(this)
-        if (ways.isEmpty()) { row("Nothing to open", "Install or turn on the Google app", 0, "Play Store") { Lens.open(this, null) }; return }
-        val now = Lens.current(this)
-        group(if (inApp) "How Lens opens" else "How it opens")
-        for (w in ways) row(w.label, w.detail, 0, if (w.id == now?.id) "In use" else null) {
-            look.pick(this, w.label, listOf("Use this" to "", "Try it first" to ""), -1, null) { n -> if (n == 0) { store.lensDirect = true; store.lensRoute = w.id; store.lensNoWidget = false; redraw() } else Lens.open(this, w) }
+        fun names(l: List<Lens.Choice>) = l.map { it.label to it.detail }
+        val tap = Lens.choices
+        row("Tap", Lens.choice(store.lensTap).detail, Lens.icon(store.lensTap), Lens.label(store.lensTap)) {
+            look.pick(this, "When you tap it", names(tap), tap.indexOfFirst { it.id == store.lensTap }, null) { store.lensTap = tap[it].id; shotAccess(tap[it].id); redraw() }
         }
-        note("Google app: Lens is the quickest. If your phone doesn't have it: the Google search widget has its own Lens button, so Edgewise keeps that widget out of sight and presses the button for you. Your phone asks once whether Edgewise may use widgets. Press and hold the Lens button to come back here.")
+        val hold = tap + Lens.settings
+        row("Press and hold", null, 0, Lens.label(store.lensHold)) {
+            look.pick(this, "When you press and hold it", names(hold), hold.indexOfFirst { it.id == store.lensHold }, null) { store.lensHold = hold[it].id; shotAccess(hold[it].id); redraw() }
+        }
+        group("Try it")
+        for (c in tap) if (c.id != "ask") row(c.label, null, c.icon) { Lens.run(this, look, c.id) { } }
+        note(if (!Lens.ready(this)) "Install or turn on the Google app to use Lens." else if (Lens.direct(this) != null) "Lens opens through the Google app's own Lens screen." else "Your version of the Google app doesn't offer its Lens screen, so Edgewise uses the next best way in.")
     }
+
+    private fun shotAccess(id: String) { if (id == "shot" && !Environment.isExternalStorageManager()) startActivity(open(this, "perms").putExtra("find", "All files access")) }
 
     private fun files() {
         if (!Environment.isExternalStorageManager() && collecting == null) {
@@ -705,7 +738,7 @@ open class PageActivity : Screen() {
             val list = (store.pins.mapNotNull { idx[it] } + idx.apps.sortedBy { Search.norm(it.title) }).distinctBy { it.key }
             look.pick(this, "Alias for", list.map { it.title to it.subtitle }, -1, null, { n -> list[n].icon() }) { editAlias(list[it].key, list[it].title, null) }
         }
-        note("For a shortcut inside an app, open Apps and shortcuts, then the app. In the panel you can also press and hold anything and choose Set alias.")
+        note("For a shortcut inside an app, open Search, Apps, then the app. In the panel you can also press and hold anything and choose Set alias.")
     }
 
     private fun engines() {
@@ -859,7 +892,7 @@ open class PageActivity : Screen() {
         row("Forget my habits", "Clears what you use most, what is usual at which hour, and your recent searches") {
             look.show(look.dialog(this).setTitle("Forget your habits?").setMessage("Pins, aliases, notes and links stay.").setPositiveButton("Forget") { _, _ -> store.forgetHabits(); idx.forgetHabits(); say("Habits forgotten") }.setNegativeButton("Cancel", null))
         }
-        note("Edgewise has no server and sends nothing to its maker. If Google backup is on, Android may include your settings, notes and habits in your own phone backup; your Spotify sign-in is left out. Edgewise only goes online for currency rates, the names and icons of links and search engines you use, and your Spotify library if you connect it. Site icons come from Google, which then sees the site's name. You can turn all of that off under Currency.")
+        note("Edgewise has no server and sends nothing to its maker. If Google backup is on, Android may include your settings, notes and habits in your own phone backup; your Spotify sign-in is left out. Edgewise only goes online for currency rates, the names and icons of links and search engines you use, and your Spotify library if you connect it. Site icons come from Google, which then sees the site's name. You can turn all of that off under Actions, Currency.")
         group("About")
         note("Edgewise is free software under the GNU General Public License, version 3. It comes without any warranty. It includes the Kotlin standard library, under the Apache License 2.0.")
     }
@@ -915,7 +948,7 @@ open class PageActivity : Screen() {
 
         /** A feature's settings open on the page of the app they belong to, or by themselves if the phone has no such app. */
         fun open(c: Context, page: String, arg: String? = null): Intent {
-            val home = if (arg == null && page in Index.features && page != "spotify") c.edgewise.index.homeOf(page) else null
+            val home = if (arg == null && page in Index.features && page != "spotify" && page != "lens") c.edgewise.index.homeOf(page) else null
             return if (home != null) plain(c, "app", home.pkg).putExtra("key", home.key) else plain(c, page, arg)
         }
 

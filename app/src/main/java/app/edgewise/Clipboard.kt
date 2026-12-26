@@ -45,6 +45,13 @@ object Clipboard {
         return out.sortedByDescending { it.pinned }
     }
 
+    /** The latest screenshot, however old. */
+    fun newest(c: Context): Uri? = try {
+        c.contentResolver.query(Uri.parse(IMAGES), arrayOf("_id"), "relative_path LIKE ?", arrayOf("%Screenshots%"), "date_added DESC")?.use { if (it.moveToFirst()) Uri.parse("$IMAGES/${it.getString(0)}") else null }
+    } catch (e: RuntimeException) {
+        null
+    }
+
     /** A square, centred piece of the picture, small enough for a list. */
     fun thumb(c: Context, uri: Uri, px: Int): Drawable? {
         val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }

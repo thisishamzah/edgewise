@@ -63,7 +63,7 @@ fun main(args: Array<String>) {
     for (t in listOf("remind me to pay rent at 9pm", "note hello", "timer 5", "alarm 7", "call v1-3", "0612345678", "remind me to call")) { guard("go '$t'") { panel(t, go = true) }; dialogs("go '$t'") }
     fun page(n: String, arg: String? = null, key: String? = null): PageActivity { val p = PageActivity(); val i = Intent().putExtra("page", n); if (arg != null) i.putExtra("arg", arg); if (key != null) i.putExtra("key", key); i.putExtra("find", "Length"); Sim.s(p)["intent"] = i; guard("page $n") { create(p); life(p, "onResume") }; quick(); return p }
     val contact = app.index.items.first { it.kind == Kind.CONTACT }.key
-    val pages = listOf("bar" to null, "gestures" to null, "panel" to null, "theme" to null, "search" to null, "folders" to null, "folders" to "v1-relative_path/", "apps" to null, "app" to "com.spotify.music", "app" to "com.x.app3", "aliases" to null, "engines" to null, "actions" to null, "money" to null,
+    val pages = listOf("bar" to null, "barlook" to null, "touch" to null, "gestures" to null, "layout" to null, "shows" to null, "field" to null, "icons" to null, "theme" to null, "search" to null, "folders" to null, "folders" to "v1-relative_path/", "apps" to null, "app" to "com.spotify.music", "app" to "com.x.app3", "aliases" to null, "engines" to null, "actions" to null, "money" to null,
         "kept" to null, "spotify" to null, "people" to null, "person" to contact, "files" to null, "phone" to null, "lens" to null, "calendar" to null, "calls" to null, "sizes" to null, "tools" to null, "choose" to "TOOL", "currencies" to null, "choose" to "EVENT", "choose" to "CONTACT", "choose" to "SETTING", "app" to "com.samsung.android.calendar", "app" to "com.samsung.android.app.contacts", "app" to "com.sec.android.app.myfiles", "app" to "com.samsung.android.dialer", "app" to "com.android.settings", "app" to "com.google.android.googlequicksearchbox", "choose" to "SHORTCUT", "choose" to "FILE", "choose" to "LIBRARY", "choose" to "APP", "new" to null, "new" to "com.x.app3", "perms" to null, "data" to null, "help" to null)
     for (round in 1..2) { if (round == 2) { Sim.deny.addAll(listOf("perm", "files", "overlay")); app.index.refresh(true); pump() }
         for ((n, a) in pages) exercise({ page(n, a) }, "page $n${if (a == null) "" else "/$a"}${if (round == 2) " without permissions" else ""}") }
@@ -216,12 +216,24 @@ fun main(args: Array<String>) {
         field.setText("calendar"); quick(); want("pages can be found", rows(m).any { it.second.getOrNull(1) == "Settings page" }, true)
         field.setText("zzqx"); quick(); want("nothing for nonsense", rows(m).size, 0)
         field.setText("padding"); quick(); val hit = rows(m).first { it.second.first().startsWith("Padding away") }; println("padding: ${hit.second}")
-        Sim.lastStarted = null; (Sim.s(hit.first)["setOnClickListener"] as View.OnClickListener).onClick(hit.first); val i = Sim.lastStarted as Intent
-        want("opens with the setting", i.getStringExtra("find"), "Padding away from your thumb"); want("and its heading", i.getStringExtra("section"), "Space")
-        val p = PageActivity(); Sim.s(p)["intent"] = i; create(p); life(p, "onResume"); quick()
-        val marked = all(root(p)).filter { Sim.s(it)["setForeground"] != null || Sim.s(it)["foreground"] != null }.map { Sim.s(it)["tag"] }; want("the right row is marked", marked, listOf("Padding away from your thumb"))
-        field.setText("upcoming events"); quick(); val two = rows(m).filter { it.second.first() == "Upcoming events" }; for (r in two) { Sim.lastStarted = null; (Sim.s(r.first)["setOnClickListener"] as View.OnClickListener).onClick(r.first); val j = Sim.lastStarted as Intent
-            val q = PageActivity(); Sim.s(q)["intent"] = j; create(q); life(q, "onResume"); quick(); want("same name, page ${j.getStringExtra("page")}", all(root(q)).count { Sim.s(it)["setForeground"] != null && Sim.s(it)["tag"] == "Upcoming events" }, 1) }
+        (Sim.s(hit.first)["setOnClickListener"] as View.OnClickListener).onClick(hit.first); quick()
+        want("goes to its tab", (Sim.s(m)["intent"] as Intent).getStringExtra("page"), "icons"); want("search is cleared", field.text.toString(), "")
+        val marked = all(root(m)).filter { Sim.s(it)["setForeground"] != null || Sim.s(it)["foreground"] != null }.map { Sim.s(it)["tag"] }; want("the right row is marked", marked, listOf("Padding away from your thumb"))
+        fun marks(a: Activity) = all(root(a)).count { Sim.s(it)["setForeground"] != null && Sim.s(it)["tag"] == "Upcoming events" }
+        field.setText("upcoming events"); quick(); val two = rows(m).filter { it.second.first() == "Upcoming events" }; want("same name in two places", two.size, 2); for (r in two) { Sim.lastStarted = null; field.setText("upcoming events"); quick()
+            val again = rows(m).first { it.second == r.second }.first; (Sim.s(again)["setOnClickListener"] as View.OnClickListener).onClick(again); quick(); val j = Sim.lastStarted as Intent?
+            if (j == null) want("same name, on its tab", marks(m), 1) else { val q = PageActivity(); Sim.s(q)["intent"] = j; create(q); life(q, "onResume"); quick(); want("same name, on its app's page", marks(q), 1) } }
+    }
+    guard("settings tabs") {
+        fun want(what: String, got: Any?, w: Any?) { if (got == w) println("tabs ok $what") else problems["tabs $what: wanted $w got $got"] = "tabs" }
+        val m = main(); fun at() = (Sim.s(m)["intent"] as Intent).getStringExtra("page")
+        fun words() = all(root(m)).filterIsInstance<android.widget.TextView>().map { it.text.toString() }
+        fun tap(v: View) { (Sim.s(v)["setOnClickListener"] as View.OnClickListener).onClick(v); quick() }
+        fun main(t: Tab) = tap(all(root(m)).first { Sim.s(it)["cd"] == t.name && it is android.widget.LinearLayout })
+        fun chip(name: String) = tap(all(root(m)).first { it is android.widget.TextView && it.text.toString().startsWith(name) && it.hasOnClickListeners() })
+        want("starts at the bar", at(), "bar")
+        for (t in tabs) { main(t); want("${t.name} opens its first page", at(), t.pages[0].first); for ((p, n) in t.pages) { chip(n); want("${t.name}, $n", at(), p); want("$n has something on it", words().size > t.pages.size + tabs.size + 1, true) }; main(t); want("again: back to the first", at(), t.pages[0].first) }
+        main(tabs[1]); chip("Icons"); main(tabs[0]); main(tabs[1]); want("a tab remembers its page", at(), "icons")
     }
     guard("remove from the panel") {
         fun want(what: String, got: Any?, w: Any?) { if (got == w) println("remove ok $what") else problems["remove $what: wanted $w got $got"] = "remove" }
@@ -402,15 +414,22 @@ fun main(args: Array<String>) {
         val m = main(); all(root(m)).filterIsInstance<android.widget.EditText>().first().setText("how far ahead"); quick(); want("settings search finds it", "How far ahead" in all(root(m)).mapNotNull { Sim.s(it)["tag"] as? String }, true)
         Sim.homes = false; app.index.refresh(true); settle(app.index); want("no files app", PageActivity.open(app, "files").getStringExtra("page"), "files"); exercise({ page("apps") }, "apps without homes", 25); Sim.homes = true; app.index.refresh(true); settle(app.index)
     }
-    guard("lens default") {
-        println("lens ways: " + Lens.ways(app).map { it.id + " = " + it.label })
-        st.lensDirect = false; st.lensRoute = ""
-        val first = Lens.current(app); println("lens fresh: ${first?.label}")
-        if (first?.id?.endsWith(".DirectLensYoutubeActivity") != true) problems["lens default is ${first?.id}"] = "lens"
-        val other = Lens.ways(app).first { it.id != first?.id }; st.lensDirect = true; st.lensRoute = other.id
-        if (Lens.current(app)?.id != other.id) problems["lens choice not kept"] = "lens"
-        st.lensDirect = false; st.lensRoute = other.id // updating from 2.5 with an older route saved
-        if (Lens.current(app)?.id != first?.id) problems["lens not switched on update"] = "lens"
+    guard("lens button") {
+        fun want(what: String, got: Any?, w: Any?) { if (got == w) println("lens ok $what") else problems["lens $what: wanted $w got $got"] = "lens" }
+        println("lens ways: " + Lens.ways(app).map { it.id })
+        st.prefs.edit().putString("lensRoute", "photo").putBoolean("lensDirect", true).apply(); st.lensTap = "lens"; st.lensHold = "settings" // another route chosen in an earlier version
+        val name = "com.google.x.DirectLensYoutubeActivity"
+        fun by(p: PanelActivity, label: String) = all(root(p)).first { Sim.s(it)["cd"] == label }
+        fun tap(label: String): Intent? { val p = panel(); Sim.lastStarted = null; val b = by(p, label); (Sim.s(b)["setOnClickListener"] as View.OnClickListener).onClick(b); return Sim.lastStarted as Intent? }
+        want("always the direct screen first", Lens.ways(app).first().id, "screen:$name")
+        want("tap opens the direct screen", tap("Google Lens")?.component?.className, name)
+        run { val p = panel(); Sim.lastStarted = null; val b = by(p, "Google Lens"); (Sim.s(b)["setOnLongClickListener"] as View.OnLongClickListener).onLongClick(b); want("hold opens its settings", (Sim.lastStarted as Intent).getStringExtra("page"), "lens") }
+        st.lensTap = "snap"; want("photo first", tap("Photo, then Lens")?.getStringExtra("way"), "camera")
+        st.lensTap = "pick"; want("picture first", tap("Picture, then Lens")?.getStringExtra("way"), "photo")
+        st.lensTap = "cam"; want("camera app", tap("Camera")?.action, "android.media.action.STILL_IMAGE_CAMERA")
+        st.lensTap = "ask"; Sim.dialogs.clear(); tap("Ask each time"); want("asks", Sim.dialogs.size, 1); dialogs("lens ask")
+        for (c in Lens.choices) { st.lensTap = c.id; exercise({ page("lens") }, "lens page with ${c.id}") }
+        st.lensTap = "gone"; want("unknown choice is Lens", Lens.label(st.lensTap), "Google Lens"); st.lensTap = "lens"; st.lensHold = "settings"
     }
     for (a in EdgeAction.values()) guard("edge action $a") { app.act(a.name, true); quick() }
     guard("edge item") { app.act("item:" + st.pins[0], false) }; guard("edge gone") { app.act("item:none", false) }

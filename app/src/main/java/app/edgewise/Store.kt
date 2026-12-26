@@ -47,10 +47,10 @@ class Store(ctx: Context) {
     /** Draw the bar through the accessibility service, so permission questions in other apps still take taps. */
     var trustedBar by Bool("trustedBar", true)
     var lens by Bool("lens", true)
-    var lensRoute by Text("lensRoute", "")
+    /** What the Lens button does, by the ids in [Lens.choices]. */
+    var lensTap by Text("lensTap", "lens")
+    var lensHold by Text("lensHold", "settings")
     var lensWidget by Num("lensWidget", 0)
-    /** Set once the Google app's direct Lens screen has been made the default, so a later choice of the user stands. */
-    var lensDirect by Bool("lensDirect", false)
     /** Set when the Google widget turned out to have no Lens button. */
     var lensNoWidget by Bool("lensNoWidget", false)
     /** Include files and folders whose name starts with a dot. */
