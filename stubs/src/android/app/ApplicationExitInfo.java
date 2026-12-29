@@ -1,0 +1,6 @@
+package android.app;
+public final class ApplicationExitInfo {
+  public int getReason() { return 0; }
+  public long getTimestamp() { return 0L; }
+  public String getDescription() { return null; }
+}

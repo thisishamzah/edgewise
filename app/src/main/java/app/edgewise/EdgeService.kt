@@ -41,21 +41,35 @@ class EdgeService : Service() {
         super.onCreate()
         live = this
         wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        goFront()
+        // The bar drawn through accessibility would also show on the lock screen, so it waits for the unlock.
+        val f = android.content.IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT) }
+        registerReceiver(screen, f) // system broadcasts only, so no exported flag is needed
+    }
+
+    /** False while Android hasn't let this service go to the foreground. */
+    private var inFront = false
+    private var refused = 0
+
+    /**
+     * When Android restarts this service by itself, it may refuse this until a window of Edgewise's own is on screen (Android 15).
+     * Uncaught, that crashed Edgewise, and after a few crashes Android stops trying. So the bar is shown first, and then this is tried again.
+     */
+    private fun goFront(): Boolean {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val ch = NotificationChannel("edge", "Edge bar is on", NotificationManager.IMPORTANCE_MIN)
         ch.setShowBadge(false)
         nm.createNotificationChannel(ch)
         val open = PendingIntent.getActivity(this, 1, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val pause = PendingIntent.getService(this, 2, Intent(this, EdgeService::class.java).setAction(PAUSE), PendingIntent.FLAG_IMMUTABLE)
-        startForeground(1, Notification.Builder(this, "edge").setSmallIcon(R.drawable.ic_search)
+        val n = Notification.Builder(this, "edge").setSmallIcon(R.drawable.ic_search)
             .setContentTitle("Edge bar is on").setContentText("Tap to change it").setContentIntent(open)
-            .addAction(Notification.Action.Builder(null, "Hide for a minute", pause).build()).build())
-        // The bar drawn through accessibility would also show on the lock screen, so it waits for the unlock.
-        val f = android.content.IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT) }
-        registerReceiver(screen, f) // system broadcasts only, so no exported flag is needed
+            .addAction(Notification.Action.Builder(null, "Hide for a minute", pause).build()).build()
+        inFront = try { startForeground(1, n); true } catch (e: RuntimeException) { Log.w("Edgewise", "Not allowed in the foreground yet", e); refused++; false }
+        return inFront
     }
 
-    private val screen = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { place() } }
+    private val screen = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { place(); look() } }
     private val main = Handler(Looper.getMainLooper())
     private val back = Runnable { pausedUntil = 0L; place() }
     private var pausedUntil = 0L
@@ -67,7 +81,59 @@ class EdgeService : Service() {
         }
         if (i?.action == PAUSE) { pausedUntil = System.currentTimeMillis() + 60_000; main.removeCallbacks(back); main.postDelayed(back, 60_000) }
         place()
+        look()
         return START_STICKY
+    }
+
+    // ---- Making sure the bar is still there ------------------------------------------------------
+
+    /** Android can take a window away, or turn the screen, without telling this service. So while the screen is on, look now and then. */
+    private val watch = Runnable {
+        if (!inFront) { if (goFront()) place() }
+        else {
+            val hide = whyHidden()
+            val want = if (hide != null) 0 else (if (edgewise.store.left) 1 else 0) + (if (edgewise.store.right) 1 else 0)
+            if (bars.size != want) { place(); if (want > 0 && bars.size == want) mended("it wasn't there") }
+            else if (bars.any { !it.isAttachedToWindow }) { place(); if (bars.size == want) mended("its window was gone") }
+            else if (bars.isNotEmpty() && landscape() != placedWide) place()
+        }
+        look()
+    }
+
+    private fun look() {
+        main.removeCallbacks(watch)
+        // With the screen off there is nothing to see. Turning it on calls this again.
+        if ((getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive) main.postDelayed(watch, if (inFront || refused > 5) 10_000 else 1_000)
+    }
+
+    private fun mended(why: String) {
+        Log.w("Edgewise", "Put the bar back: $why")
+        edgewise.store.barMended = "${System.currentTimeMillis()} $why"
+    }
+
+    /** What the bar is hidden for right now, or null when it should show. */
+    private fun whyHidden(): String? {
+        val s = edgewise.store
+        val now = System.currentTimeMillis()
+        return when {
+            !s.edgeOn -> "Off"
+            s.hideLandscape && landscape() -> "Hidden in landscape"
+            now < pausedUntil -> "Hidden for a minute"
+            now < awayUntil -> "Hidden for a screenshot"
+            trusted() != null && (getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked -> LOCKED
+            else -> null
+        }
+    }
+
+    private var awayUntil = 0L
+    private var placedWide = false
+
+    /** Asks the screen itself. What this service was last told can be out of date after a game or video. */
+    @Suppress("DEPRECATION")
+    private fun landscape(): Boolean {
+        val p = android.graphics.Point()
+        try { (getSystemService(Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager).getDisplay(0)?.getRealSize(p) } catch (e: RuntimeException) { }
+        return if (p.x == p.y) resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE else p.x > p.y
     }
 
     override fun onConfigurationChanged(c: Configuration) {
@@ -80,6 +146,7 @@ class EdgeService : Service() {
         status = "Off"
         main.removeCallbacks(back)
         main.removeCallbacks(unlocked)
+        main.removeCallbacks(watch)
         try { unregisterReceiver(screen) } catch (e: IllegalArgumentException) { }
         if (live === this) live = null
         super.onDestroy()
@@ -93,16 +160,15 @@ class EdgeService : Service() {
     private fun place() {
         remove()
         val s = edgewise.store
-        if (!s.edgeOn) return
-        if (s.hideLandscape && resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) return
-        if (System.currentTimeMillis() < pausedUntil) { status = "Hidden for a minute"; return }
         main.removeCallbacks(unlocked)
-        if (trusted() != null && (getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked) {
+        val hide = whyHidden()
+        if (hide != null) {
+            status = hide
             // Look again shortly too, in case the phone doesn't announce the unlock.
-            status = "Waiting for you to unlock"
-            if ((getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive) main.postDelayed(unlocked, 2000)
+            if (hide == LOCKED && (getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive) main.postDelayed(unlocked, 2000)
             return
         }
+        placedWide = landscape()
         if (s.left) add(true)
         if (s.right) add(false)
     }
@@ -122,7 +188,8 @@ class EdgeService : Service() {
      * Apps such as Chrome refuse taps on their permission questions while another app's window is on screen.
      * A window from the accessibility service counts as trusted, so with it the bar no longer gets in the way.
      */
-    private fun trusted(): ReachService? = if (edgewise.store.trustedBar && !trustFailed) ReachService.service else null
+    // Until this service is in the foreground it needs a window of its own, because only that one counts for being allowed there.
+    private fun trusted(): ReachService? = if (edgewise.store.trustedBar && !trustFailed && inFront) ReachService.service else null
 
     private fun add(left: Boolean) {
         val s = edgewise.store
@@ -167,7 +234,11 @@ class EdgeService : Service() {
         Look(this).dp(30)
     }
 
-    private fun room(h: Int) = (resources.displayMetrics.heightPixels - h).coerceAtLeast(1)
+    private fun room(h: Int): Int {
+        val m = resources.displayMetrics
+        val tall = if (landscape() == m.widthPixels > m.heightPixels) m.heightPixels else m.widthPixels
+        return (tall - h).coerceAtLeast(1)
+    }
 
     @SuppressLint("ViewConstructor")
     private class Bar(val svc: EdgeService, val left: Boolean, val look: Look, val lp: WindowManager.LayoutParams) : View(svc) {
@@ -286,9 +357,41 @@ class EdgeService : Service() {
     companion object {
         private var live: EdgeService? = null
         const val PAUSE = "app.edgewise.PAUSE"
+        private const val LOCKED = "Waiting for you to unlock"
 
         /** The accessibility service came or went: draw the bar again through the right window manager. */
-        fun reachChanged() { Handler(Looper.getMainLooper()).post { live?.let { it.trustFailed = false; it.place() } } }
+        fun reachChanged(ctx: Context) {
+            Handler(Looper.getMainLooper()).post {
+                val s = live
+                if (s != null) { s.trustFailed = false; s.place() }
+                else if (ReachService.on && ctx.edgewise.store.edgeOn) sync(ctx) // Android brought back only the accessibility service
+            }
+        }
+
+        /** When and why Edgewise last stopped, newest first. Android keeps this list, also from before an update. */
+        fun past(ctx: Context): List<String> {
+            val day = java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.getDefault())
+            val stops = try { (ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getHistoricalProcessExitReasons(ctx.packageName, 0, 12) } catch (e: RuntimeException) { null } ?: emptyList()
+            val l = stops.filter { it.reason != 16 }.map { x ->
+                x.timestamp to when (x.reason) {
+                    1 -> "closed itself"
+                    2 -> "stopped by Android"
+                    3 -> "stopped by Android to free memory"
+                    4, 5 -> "crashed"
+                    6 -> "stopped because it didn't respond"
+                    7 -> "couldn't start"
+                    8 -> "stopped because a permission changed"
+                    9 -> "stopped for using too much battery or memory"
+                    10, 11 -> "closed by you or the phone"
+                    12 -> "stopped along with another app"
+                    14 -> "stopped while Android had it paused"
+                    else -> "stopped by the phone"
+                } + (x.description?.takeIf { it.isNotBlank() }?.let { " (${it.take(80)})" } ?: "")
+            }.toMutableList()
+            val mend = ctx.edgewise.store.barMended.split(" ", limit = 2)
+            if (mend.size == 2) l += (mend[0].toLongOrNull() ?: 0L) to "bar put back, because ${mend[1]}"
+            return l.sortedByDescending { it.first }.take(6).map { "${day.format(java.util.Date(it.first))}: ${it.second}" }
+        }
 
         /** How the bar is shown right now, for the Bar settings page. */
         var status = "Off"
@@ -301,10 +404,10 @@ class EdgeService : Service() {
         /** Takes the bars away, does [then], and puts them back a moment later. */
         fun hideBriefly(then: () -> Unit) {
             val s = live
-            s?.remove()
+            if (s != null) { s.awayUntil = System.currentTimeMillis() + 1400; s.remove() }
             val main = Handler(Looper.getMainLooper())
             main.postDelayed({ then() }, if (s == null) 0 else 120)
-            if (s != null) main.postDelayed({ if (live === s) s.place() }, 1500)
+            if (s != null) main.postDelayed({ if (live === s) { s.awayUntil = 0L; s.place() } }, 1500)
         }
 
         fun recolour() { live?.bars?.forEach { it.recolour() } }
@@ -317,6 +420,8 @@ class EdgeService : Service() {
                 if (ctx.edgewise.store.edgeOn && Settings.canDrawOverlays(ctx)) ctx.startForegroundService(i) else ctx.stopService(i)
             } catch (e: Exception) {
                 Log.w("Edgewise", "Could not start the edge service", e)
+                // Refused as a foreground service. An ordinary start can still work, and the service then goes to the foreground itself.
+                try { if (ctx.edgewise.store.edgeOn) ctx.startService(i) } catch (x: Exception) { Log.w("Edgewise", "Nor the ordinary way", x) }
             }
         }
     }
@@ -324,10 +429,13 @@ class EdgeService : Service() {
 
 /** Optional. Presses Back, Home and so on for a gesture. It is not given any screen content or events. */
 class ReachService : AccessibilityService() {
-    override fun onServiceConnected() { live = this; EdgeService.reachChanged() }
+    override fun onServiceConnected() { live = this; EdgeService.reachChanged(this) }
     override fun onAccessibilityEvent(e: AccessibilityEvent?) = Unit
     override fun onInterrupt() = Unit
-    override fun onUnbind(i: Intent?): Boolean { live = null; EdgeService.reachChanged(); return super.onUnbind(i) }
+    override fun onUnbind(i: Intent?): Boolean { gone(); return super.onUnbind(i) }
+    override fun onDestroy() { gone(); super.onDestroy() }
+    /** A new connection can arrive before the old one ends, so only the current one counts. */
+    private fun gone() { if (live === this) { live = null; EdgeService.reachChanged(this) } }
 
     companion object {
         private var live: ReachService? = null

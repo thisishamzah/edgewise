@@ -3,8 +3,13 @@
 set -e
 . "$(dirname "$0")/env.sh"
 K="$KOTLIN/bin/kotlinc"; STD="$KOTLIN/lib/kotlin-stdlib.jar"; export JAVA_OPTS=-Xmx2g
+logic() {
 "$K" -nowarn app/src/main/java/app/edgewise/{Search,Tools,Phrases,Habits,Fit,Chance}.kt app/src/test/java/app/edgewise/*.kt -d build/tests.jar
 java -cp "build/tests.jar:$STD" app.edgewise.SearchTestKt
+}
+# Neither half needs the other, so they run at the same time.
+logic > build/logic.txt 2>&1 & LOGIC=$!
+trap 'wait $LOGIC || { cat build/logic.txt; exit 1; }; cat build/logic.txt' EXIT
 S=build/sim; rm -rf $S; mkdir -p $S/tool $S/o $S/fake $S/data
 javac -nowarn -cp "$ANDROID_JAR" -d $S/o $(find simulate/src -name '*.java') 2>&1 | grep -A3 error && exit 1
 javac -nowarn -cp "$JAVASSIST" -d $S/tool simulate/*.java

@@ -90,6 +90,17 @@ open class PageActivity : Screen() {
         if (store.left) slider("Left bar height on screen", 0, 100, store.posL, "%") { store.posL = it; sync() }
         slider("Distance from the edge", 0, 12, store.gapDp, "") { store.gapDp = it; sync() }
         toggle("Hide in landscape", "For games and video", store.hideLandscape) { store.hideLandscape = it; sync() }
+        if (store.edgeOn && overlay) {
+            val past = EdgeService.past(this)
+            if (past.isNotEmpty()) {
+                group("If the bar disappears")
+                row("Share what happened", "When Edgewise last stopped, and why", R.drawable.ic_help, "Share") {
+                    val said = "Edgewise ${packageManager.getPackageInfo(packageName, 0).versionName}, Android ${android.os.Build.VERSION.RELEASE}, ${android.os.Build.MODEL}\nRight now: ${EdgeService.status}\n" + past.joinToString("\n")
+                    go(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, said), null))
+                }
+                note(past.take(3).joinToString("\n"))
+            }
+        }
         note("If Samsung's own Edge panel overlaps, move one of them. Samsung's is in Settings, Display, Edge panels.")
     }
 

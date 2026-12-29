@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.21
+- Fix: after Android closed Edgewise in the background, the restart could crash and the edge bar stayed away until you opened the app. The bar now shows first, and the rest follows once Android allows it
+- Fix: Edgewise gestures (accessibility) coming back also brings the bar back
+- Fix: while the screen is on, Edgewise checks every 10 seconds that the bar is there and puts it back if its window is gone, or if it stayed hidden after a game or video in landscape
+- Settings, Edge bar, Place shows when Edgewise last stopped and why, with a button to share it
+
 ## 2.20
 - Settings redesigned: five tabs at the bottom (Edge bar, Panel, Search, Actions, General), each with its own pages at the top. Shorter texts, no setting removed
 - A settings search result opens on its tab, with the setting framed

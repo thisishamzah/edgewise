@@ -375,6 +375,36 @@ fun main(args: Array<String>) {
         Sim.windows.clear(); svc.onStartCommand(Intent().setAction(EdgeService.PAUSE), 0, 1); want("hide for a minute", Sim.windows.size, 0)
         svc.onDestroy(); live.set(null, null)
     }
+    guard("the bar comes back") {
+        fun want(what: String, got: Any?, w: Any?) { if (got == w) println("back ok $what") else problems["back $what: wanted $w got $got"] = "back" }
+        fun shown() = Sim.windows.count { Sim.s(it).containsKey("attached") }
+        fun some(times: Int = 6) { var n = 0; while (n++ < times) { val r = Sim.queue.poll() ?: break; guard("queued") { r.run() } } }
+        val live = ReachService::class.java.getDeclaredField("live").apply { isAccessible = true }
+        val edge = EdgeService::class.java.getDeclaredField("live").apply { isAccessible = true }
+        fun reach(name: String, s: ReachService) { val m = ReachService::class.java.declaredMethods.first { it.name == name }; m.isAccessible = true; if (m.parameterTypes.isEmpty()) m.invoke(s) else m.invoke(s, null) }
+        st.edgeOn = true; st.left = false; st.right = true; st.trustedBar = true; st.hideLandscape = true; Sim.awake = true; Sim.queue.clear(); Sim.windows.clear()
+        // Android restarts the service in the background and refuses to let it go to the foreground before its window shows.
+        Sim.deny.add("front"); val f0 = Sim.fronts; live.set(null, ReachService())
+        var svc = EdgeService()
+        want("a restart that Android restricts doesn't crash", try { svc.onCreate(); svc.onStartCommand(null, 0, 1); "fine" } catch (e: Throwable) { "crash" }, "fine")
+        want("the bar shows meanwhile", shown(), 1)
+        Sim.deny.remove("front"); some(); want("it goes to the foreground after that", Sim.fronts > f0, true); want("still one bar", shown(), 1)
+        // The window goes away without a word.
+        live.set(null, null); Sim.queue.clear(); svc.onStartCommand(null, 0, 1); Sim.windows.filter { Sim.s(it).containsKey("attached") }.forEach { Sim.s(it).remove("attached") }
+        want("gone", shown(), 0); some(); want("a lost window is put back", shown(), 1)
+        // Turned back from landscape, but the phone never told the service.
+        Sim.screen = intArrayOf(2340, 1080); svc.onStartCommand(null, 0, 1); want("hidden in landscape", shown(), 0)
+        Sim.screen = intArrayOf(1080, 2340); some(); want("back in portrait without being told", shown(), 1)
+        Sim.queue.clear(); svc.onStartCommand(Intent().setAction(EdgeService.PAUSE), 0, 1); want("stays hidden for a minute", shown(), 0)
+        val past = EdgeService.past(app); println("past: $past"); want("says why it stopped", past.any { "crashed" in it } && past.any { "free memory (low)" in it } && past.any { "bar put back" in it }, true)
+        svc.onDestroy(); want("off means off", shown(), 0)
+        // The bar's service is dead and Android brings back only the accessibility service.
+        edge.set(null, null); Sim.services.clear(); val r = ReachService(); reach("onServiceConnected", r); some(); want("the accessibility service starts the bar", Sim.services.size, 1)
+        Sim.services.clear(); Sim.deny.add("front"); EdgeService.sync(app); want("a refused start is tried the other way", Sim.services.toList(), listOf("startService")); Sim.deny.remove("front")
+        st.edgeOn = false; Sim.services.clear(); reach("onServiceConnected", r); some(); want("not when the bar is off", Sim.services.size, 0); st.edgeOn = true
+        val r2 = ReachService(); reach("onServiceConnected", r2); reach("onUnbind", r); want("an old connection ending doesn't drop the new one", ReachService.on, true)
+        live.set(null, null); Sim.awake = false; Sim.screen = intArrayOf(0, 0); st.hideLandscape = false; Sim.queue.clear()
+    }
     guard("calendar ranges") {
         val t1 = System.currentTimeMillis(); settle(app.index); println("waited ${System.currentTimeMillis() - t1} ms for earlier loading")
         st.setGesture("in", "PANEL"); st.offTypes = emptySet(); st.offCalendars = emptySet(); st.hidden = emptySet(); st.showEvents = true; st.showReminders = false; st.showAllDay = true; st.aheadHours = 24; st.aheadMax = 20

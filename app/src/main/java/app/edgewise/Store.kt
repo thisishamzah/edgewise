@@ -45,6 +45,8 @@ class Store(ctx: Context) {
     /** Widens the touch area past the zone where Android listens for the back swipe. */
     var overBack by Bool("overBack", true)
     /** Draw the bar through the accessibility service, so permission questions in other apps still take taps. */
+    /** When the bar was last found missing and put back, and why. */
+    var barMended by Text("barMended", "")
     var trustedBar by Bool("trustedBar", true)
     var lens by Bool("lens", true)
     /** What the Lens button does, by the ids in [Lens.choices]. */
