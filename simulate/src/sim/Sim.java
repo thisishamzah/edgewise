@@ -97,6 +97,7 @@ public class Sim {
       if(n.equals("post")||n.equals("postDelayed")){ queue.add((Runnable)a[0]); return true; } if(n.equals("getContext")) return z.get("ctx"); if(n.equals("getResources")) return single(android.content.res.Resources.class); if(n.equals("getId")) return -1; if(n.equals("getContentDescription")) return z.get("cd"); if(n.equals("setContentDescription")){ z.put("cd",a[0]); return null; } if(n.equals("getWidth")||n.equals("getHeight")) return 900;
       if(n.equals("toggle")){ Object l=z.get("setOnCheckedChangeListener"); if(l!=null) ((android.widget.CompoundButton.OnCheckedChangeListener)l).onCheckedChanged((android.widget.CompoundButton)self,true); return null; } }
     if(owner.equals("android.view.WindowManager")&&n.equals("addView")){ windows.add(a[0]); s(a[0]).put("attached",true); return null; }
+    if(owner.equals("android.view.WindowManager")&&n.equals("updateViewLayout")){ if(relayout!=null) relayout.accept(a[0]); return null; }
     if(owner.equals("android.view.WindowManager")&&n.startsWith("removeView")){ s(a[0]).remove("attached"); return null; }
     if(self instanceof android.view.View&&n.equals("isAttachedToWindow")) return z.containsKey("attached");
     if(n.equals("isInteractive")) return awake;
@@ -127,7 +128,7 @@ public class Sim {
     return r==void.class?null:def(r);
   }
   static Object findTag(Object v,Object t){ if(t.equals(s(v).get("tag"))) return v; if(v instanceof android.view.ViewGroup) for(Object k:kids(v)){ Object x=findTag(k,t); if(x!=null) return x; } return null; }
-  public static boolean awake=false; public static int[] screen={0,0}; public static int fronts=0; public static List<String> services=new ArrayList<>();
+  public static boolean awake=false; public static java.util.function.Consumer<Object> relayout; public static int[] screen={0,0}; public static int fronts=0; public static List<String> services=new ArrayList<>();
   public static List<Object> dialogs=new ArrayList<>(); public static Object app;
   public static void setFinal(Object o,Field f,Object v) throws Exception { U.putObject(o,U.objectFieldOffset(f),v); }
   public static android.content.Intent act(String a){ return new android.content.Intent(a); }

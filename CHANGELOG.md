@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.22
+- Fix: Android can remove the bar's accessibility window without telling Edgewise. Edgewise now notices that the bar is no longer drawn and draws it again, or uses its own window if that keeps happening
+- Share what happened also says what the bar was doing when it went missing
+
 ## 2.21
 - Fix: after Android closed Edgewise in the background, the restart could crash and the edge bar stayed away until you opened the app. The bar now shows first, and the rest follows once Android allows it
 - Fix: Edgewise gestures (accessibility) coming back also brings the bar back

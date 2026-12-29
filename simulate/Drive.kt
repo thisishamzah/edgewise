@@ -392,6 +392,15 @@ fun main(args: Array<String>) {
         // The window goes away without a word.
         live.set(null, null); Sim.queue.clear(); svc.onStartCommand(null, 0, 1); Sim.windows.filter { Sim.s(it).containsKey("attached") }.forEach { Sim.s(it).remove("attached") }
         want("gone", shown(), 0); some(); want("a lost window is put back", shown(), 1)
+        // Android removes the accessibility window silently: still "attached", never drawn again.
+        val gone = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Any, Boolean>()); var broken = false
+        Sim.relayout = java.util.function.Consumer { v -> if (v !in gone && !broken) v.javaClass.getDeclaredField("drew").apply { isAccessible = true }.setBoolean(v, true) }
+        fun last() = Sim.windows.last { Sim.s(it).containsKey("attached") }
+        fun type() = (last().javaClass.getDeclaredField("lp").apply { isAccessible = true }.get(last()) as android.view.WindowManager.LayoutParams).type
+        live.set(null, ReachService()); Sim.queue.clear(); svc.onStartCommand(null, 0, 1); val first = last(); some(12)
+        want("a drawn accessibility bar is left alone", last() === first, true)
+        gone.add(first); some(12); want("a silently removed bar is drawn anew", last() !== first && shown() == 1, true); want("still through accessibility", type(), 2032)
+        broken = true; some(16); want("if that doesn't last, its own window", type(), 2038); want("one bar", shown(), 1); broken = false; Sim.relayout = null; live.set(null, null)
         // Turned back from landscape, but the phone never told the service.
         Sim.screen = intArrayOf(2340, 1080); svc.onStartCommand(null, 0, 1); want("hidden in landscape", shown(), 0)
         Sim.screen = intArrayOf(1080, 2340); some(); want("back in portrait without being told", shown(), 1)

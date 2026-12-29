@@ -91,24 +91,39 @@ class EdgeService : Service() {
     private val watch = Runnable {
         if (!inFront) { if (goFront()) place() }
         else {
+            val was = status
             val hide = whyHidden()
             val want = if (hide != null) 0 else (if (edgewise.store.left) 1 else 0) + (if (edgewise.store.right) 1 else 0)
-            if (bars.size != want) { place(); if (want > 0 && bars.size == want) mended("it wasn't there") }
+            if (bars.size != want) { place(); if (want > 0 && bars.size == want) mended("it wasn't there ($was)") }
             else if (bars.any { !it.isAttachedToWindow }) { place(); if (bars.size == want) mended("its window was gone") }
             else if (bars.isNotEmpty() && landscape() != placedWide) place()
+            else if (bars.any { it.trusted }) { bars.forEach { it.probe() }; main.removeCallbacks(probed); main.postDelayed(probed, 1_000) }
         }
         look()
     }
 
+    /**
+     * When Android removes an accessibility window it doesn't tell the app: the window still says it is attached, but is never drawn again.
+     * So the bar was asked to draw itself. If it couldn't, draw it anew, and if that doesn't last either, use Edgewise's own window.
+     */
+    private val probed = Runnable {
+        val lost = isOn() && bars.any { it.trusted && !it.drew }
+        if (!lost) { if (bars.isNotEmpty()) lostBefore = false }
+        else if (lostBefore) { mended("Android kept taking its window away"); fallBack("Android kept taking the window away") }
+        else { lostBefore = true; place(); mended("Android took its window away") }
+    }
+    private var lostBefore = false
+    private fun isOn() = (getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive
+
     private fun look() {
         main.removeCallbacks(watch)
         // With the screen off there is nothing to see. Turning it on calls this again.
-        if ((getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive) main.postDelayed(watch, if (inFront || refused > 5) 10_000 else 1_000)
+        if (isOn()) main.postDelayed(watch, if (inFront || refused > 5) 10_000 else 1_000)
     }
 
     private fun mended(why: String) {
         Log.w("Edgewise", "Put the bar back: $why")
-        edgewise.store.barMended = "${System.currentTimeMillis()} $why"
+        edgewise.store.barMended = ("${System.currentTimeMillis()} $why\n" + edgewise.store.barMended).lines().filter { it.isNotBlank() }.take(3).joinToString("\n")
     }
 
     /** What the bar is hidden for right now, or null when it should show. */
@@ -147,6 +162,7 @@ class EdgeService : Service() {
         main.removeCallbacks(back)
         main.removeCallbacks(unlocked)
         main.removeCallbacks(watch)
+        main.removeCallbacks(probed)
         try { unregisterReceiver(screen) } catch (e: IllegalArgumentException) { }
         if (live === this) live = null
         super.onDestroy()
@@ -165,7 +181,7 @@ class EdgeService : Service() {
         if (hide != null) {
             status = hide
             // Look again shortly too, in case the phone doesn't announce the unlock.
-            if (hide == LOCKED && (getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive) main.postDelayed(unlocked, 2000)
+            if (hide == LOCKED && isOn()) main.postDelayed(unlocked, 2000)
             return
         }
         placedWide = landscape()
@@ -244,6 +260,14 @@ class EdgeService : Service() {
     private class Bar(val svc: EdgeService, val left: Boolean, val look: Look, val lp: WindowManager.LayoutParams) : View(svc) {
         /** The window manager that holds this bar: Edgewise's own, or the accessibility service's. */
         lateinit var via: WindowManager
+        val trusted get() = lp.type == WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+        /** Whether the bar was drawn since [probe] asked for it. */
+        var drew = true
+        fun probe() {
+            if (armed || waiting) { drew = true; return } // a finger is on it, so it is there
+            drew = false
+            try { via.updateViewLayout(this, lp); invalidate() } catch (e: Exception) { }
+        }
         private val store = svc.edgewise.store
         private val main = Handler(Looper.getMainLooper())
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -272,6 +296,7 @@ class EdgeService : Service() {
         }
 
         override fun onDraw(c: Canvas) {
+            drew = true
             if (placing) c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), zone) // shows how far the touch area reaches
             val w = look.dp(store.barDp).toFloat()
             val gap = look.dp(store.gapDp).toFloat()
@@ -388,9 +413,8 @@ class EdgeService : Service() {
                     else -> "stopped by the phone"
                 } + (x.description?.takeIf { it.isNotBlank() }?.let { " (${it.take(80)})" } ?: "")
             }.toMutableList()
-            val mend = ctx.edgewise.store.barMended.split(" ", limit = 2)
-            if (mend.size == 2) l += (mend[0].toLongOrNull() ?: 0L) to "bar put back, because ${mend[1]}"
-            return l.sortedByDescending { it.first }.take(6).map { "${day.format(java.util.Date(it.first))}: ${it.second}" }
+            for (mend in ctx.edgewise.store.barMended.lines().map { it.split(" ", limit = 2) }) if (mend.size == 2) l += (mend[0].toLongOrNull() ?: 0L) to "bar put back, because ${mend[1]}"
+            return l.sortedByDescending { it.first }.take(10).map { "${day.format(java.util.Date(it.first))}: ${it.second}" }
         }
 
         /** How the bar is shown right now, for the Bar settings page. */
