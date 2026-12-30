@@ -95,7 +95,7 @@ open class PageActivity : Screen() {
             if (past.isNotEmpty()) {
                 group("If the bar disappears")
                 row("Share what happened", "When Edgewise last stopped, and why", R.drawable.ic_help, "Share") {
-                    val said = "Edgewise ${packageManager.getPackageInfo(packageName, 0).versionName}, Android ${android.os.Build.VERSION.RELEASE}, ${android.os.Build.MODEL}\nRight now: ${EdgeService.status}\n" + past.joinToString("\n")
+                    val said = "Edgewise ${packageManager.getPackageInfo(packageName, 0).versionName}, Android ${android.os.Build.VERSION.RELEASE}, ${android.os.Build.MODEL}\nRight now: ${EdgeService.status}\nBar: ${EdgeService.where()}\nScreens: ${(getSystemService(DISPLAY_SERVICE) as android.hardware.display.DisplayManager).displays?.size}. Through accessibility: ${if (store.trustedBar) "on" else "off"}\n" + past.joinToString("\n")
                     go(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, said), null))
                 }
                 note(past.take(3).joinToString("\n"))
@@ -131,8 +131,8 @@ open class PageActivity : Screen() {
         note("A shorter distance reacts sooner. A longer one makes the up and down swipes easier to tell apart.")
         group("Getting along with other apps")
         toggle("Priority over the back swipe", "Swipes along the bar open Edgewise. Back keeps working above and below it.", store.overBack) { store.overBack = it; sync() }
-        toggle("Let permission questions through", if (ReachService.on) "So Allow buttons in Chrome and other apps work while the bar is on. The bar then waits for you to unlock."
-            else "So Allow buttons in Chrome and other apps work while the bar is on. Needs Edgewise gestures under Accessibility.", store.trustedBar) {
+        toggle("Let permission questions through", if (ReachService.on) "So Allow buttons in Chrome and other apps work while the bar is on. On some phones the bar then disappears for a few seconds now and then."
+            else "So Allow buttons in Chrome and other apps work while the bar is on. On some phones the bar then disappears now and then. Needs Edgewise gestures under Accessibility.", store.trustedBar) {
             store.trustedBar = it; sync()
             if (it && !ReachService.on) startActivity(open(this, "perms").putExtra("find", "Accessibility"))
         }
@@ -871,7 +871,7 @@ open class PageActivity : Screen() {
         line("Keep running", "Stops battery saving from closing the bar. In App info, open Battery and choose Unrestricted.", (getSystemService(POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName)) {
             go(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me()))
         }
-        line("Accessibility", "For the Back, Home, Recent apps, screenshot, lock and notification gestures, and so the bar doesn't block permission questions in apps such as Chrome. Edgewise can't read your screen with it.", ReachService.on) { go(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        line("Accessibility", "For the Back, Home, Recent apps, screenshot, lock and notification gestures, and for Let permission questions through. Edgewise can't read your screen with it.", ReachService.on) { go(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         group("Search")
         line("Default digital assistant", "Makes every app's live shortcuts available: chats, playlists, pages. Replaces Gemini or Bixby in that role.", idx.deepShortcuts) { assistant() }
         line("Usage access", "Shows apps you opened anywhere on the phone under Recently opened, learns what is usual for the time of day, and ranks the ones you use most first", idx.usageAllowed()) { go(Intent("android.settings.USAGE_ACCESS_SETTINGS", me()), Intent("android.settings.USAGE_ACCESS_SETTINGS")) }

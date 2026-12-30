@@ -392,6 +392,7 @@ fun main(args: Array<String>) {
         // The window goes away without a word.
         live.set(null, null); Sim.queue.clear(); svc.onStartCommand(null, 0, 1); Sim.windows.filter { Sim.s(it).containsKey("attached") }.forEach { Sim.s(it).remove("attached") }
         want("gone", shown(), 0); some(); want("a lost window is put back", shown(), 1)
+        want("accessibility window is off unless chosen", Store(app).let { s -> val had = s.trustedBar; Sim.prefs.remove("barThroughReach"); val d = s.trustedBar; s.trustedBar = had; d }, false)
         // Android removes the accessibility window silently: still "attached", never drawn again.
         val gone = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Any, Boolean>()); var broken = false
         Sim.relayout = java.util.function.Consumer { v -> if (v !in gone && !broken) v.javaClass.getDeclaredField("drew").apply { isAccessible = true }.setBoolean(v, true) }
@@ -400,12 +401,18 @@ fun main(args: Array<String>) {
         live.set(null, ReachService()); Sim.queue.clear(); svc.onStartCommand(null, 0, 1); val first = last(); some(12)
         want("a drawn accessibility bar is left alone", last() === first, true)
         gone.add(first); some(12); want("a silently removed bar is drawn anew", last() !== first && shown() == 1, true); want("still through accessibility", type(), 2032)
-        broken = true; some(16); want("if that doesn't last, its own window", type(), 2038); want("one bar", shown(), 1); broken = false; Sim.relayout = null; live.set(null, null)
+        val inCar = last(); val dl = Sim.displayListener as android.hardware.display.DisplayManager.DisplayListener; dl.onDisplayAdded(5); some(12)
+        want("a car screen draws the bar anew", last() !== inCar && shown() == 1, true); val parked = last(); dl.onDisplayRemoved(5); some(12); want("and again when it goes", last() !== parked && shown() == 1, true); want("written down", st.barMended.contains("another screen disconnected"), true)
+        dl.onDisplayAdded(0); want("the phone's own screen doesn't count", st.barMended.lines().first().contains("disconnected"), true)
+        broken = true; some(16); want("if that doesn't last, its own window", type(), 2038); want("one bar", shown(), 1); broken = false; svc.onDestroy()
+        svc = EdgeService(); svc.onCreate(); svc.onStartCommand(null, 0, 1); want("after a restart through accessibility again", type(), 2032)
+        svc.onStartCommand(Intent().setAction(EdgeService.AGAIN), 0, 1); want("bring the bar back uses its own window", type(), 2038); want("just one", shown(), 1); want("says what it was", st.barMended.contains("It was: Drawn through"), true)
+        Sim.relayout = null; live.set(null, null)
         // Turned back from landscape, but the phone never told the service.
         Sim.screen = intArrayOf(2340, 1080); svc.onStartCommand(null, 0, 1); want("hidden in landscape", shown(), 0)
         Sim.screen = intArrayOf(1080, 2340); some(); want("back in portrait without being told", shown(), 1)
         Sim.queue.clear(); svc.onStartCommand(Intent().setAction(EdgeService.PAUSE), 0, 1); want("stays hidden for a minute", shown(), 0)
-        val past = EdgeService.past(app); println("past: $past"); want("says why it stopped", past.any { "crashed" in it } && past.any { "free memory (low)" in it } && past.any { "bar put back" in it }, true)
+        val past = EdgeService.past(app); println("past: $past"); want("says why it stopped", past.any { "crashed" in it } && past.any { "free memory (low)" in it } && past.any { "bar drawn again" in it }, true)
         svc.onDestroy(); want("off means off", shown(), 0)
         // The bar's service is dead and Android brings back only the accessibility service.
         edge.set(null, null); Sim.services.clear(); val r = ReachService(); reach("onServiceConnected", r); some(); want("the accessibility service starts the bar", Sim.services.size, 1)

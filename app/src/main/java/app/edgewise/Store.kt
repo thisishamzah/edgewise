@@ -47,7 +47,8 @@ class Store(ctx: Context) {
     /** Draw the bar through the accessibility service, so permission questions in other apps still take taps. */
     /** When the bar was last found missing and put back, and why. */
     var barMended by Text("barMended", "")
-    var trustedBar by Bool("trustedBar", true)
+    /** Draw the bar through accessibility. A new name since 2.23, so everyone starts with it off: some phones keep taking that window away. */
+    var trustedBar by Bool("barThroughReach", false)
     var lens by Bool("lens", true)
     /** What the Lens button does, by the ids in [Lens.choices]. */
     var lensTap by Text("lensTap", "lens")

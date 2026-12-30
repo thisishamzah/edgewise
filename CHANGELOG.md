@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.23
+- The edge bar uses Edgewise's own window by default, because some phones keep taking its accessibility window away. If an Allow button in Chrome or another app ignores your tap, choose Hide for a minute in the Edge bar notification
+- Drawing the bar through accessibility is still there, now off: Settings, Edge bar, Touch, Let permission questions through
+- The bar is drawn anew whenever a car or other screen connects or disconnects
+- The bar is always sized for and placed on the phone's own screen, also with Android Auto connected
+- New button in the Edge bar notification: Bring the bar back. No need to force close Edgewise
+- Share what happened also lists those moments and how many screens were connected
+
 ## 2.22
 - Fix: Android can remove the bar's accessibility window without telling Edgewise. Edgewise now notices that the bar is no longer drawn and draws it again, or uses its own window if that keeps happening
 - Share what happened also says what the bar was doing when it went missing

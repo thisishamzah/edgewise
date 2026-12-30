@@ -103,6 +103,7 @@ public class Sim {
     if(n.equals("isInteractive")) return awake;
     if(n.equals("getHistoricalProcessExitReasons")){ List<Object> l=new ArrayList<>(); for(int i=1;i<=16;i++){ Object x=fresh(load("android.app.ApplicationExitInfo")); s(x).put("i",i); l.add(x); } return l; }
     if(owner.equals("android.app.ApplicationExitInfo")){ int i=(Integer)z.get("i"); return n.equals("getReason")?(Object)i:n.equals("getTimestamp")?(Object)(System.currentTimeMillis()-i*3600000L):i==3?"low":null; }
+    if(n.equals("registerDisplayListener")){ displayListener=a[0]; return null; }
     if(n.equals("getRealSize")){ ((android.graphics.Point)a[0]).x=screen[0]; ((android.graphics.Point)a[0]).y=screen[1]; return null; }
     if(n.equals("startForeground")){ if(deny.contains("front")) throw new IllegalStateException("startForeground not allowed"); fronts++; return null; }
     if(n.equals("startForegroundService")||n.equals("startService")){ if(n.equals("startForegroundService")&&deny.contains("front")) throw new IllegalStateException("startForegroundService not allowed"); services.add(n); return null; }
@@ -128,7 +129,7 @@ public class Sim {
     return r==void.class?null:def(r);
   }
   static Object findTag(Object v,Object t){ if(t.equals(s(v).get("tag"))) return v; if(v instanceof android.view.ViewGroup) for(Object k:kids(v)){ Object x=findTag(k,t); if(x!=null) return x; } return null; }
-  public static boolean awake=false; public static java.util.function.Consumer<Object> relayout; public static int[] screen={0,0}; public static int fronts=0; public static List<String> services=new ArrayList<>();
+  public static boolean awake=false; public static Object displayListener; public static java.util.function.Consumer<Object> relayout; public static int[] screen={0,0}; public static int fronts=0; public static List<String> services=new ArrayList<>();
   public static List<Object> dialogs=new ArrayList<>(); public static Object app;
   public static void setFinal(Object o,Field f,Object v) throws Exception { U.putObject(o,U.objectFieldOffset(f),v); }
   public static android.content.Intent act(String a){ return new android.content.Intent(a); }

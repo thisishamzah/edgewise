@@ -45,7 +45,23 @@ class EdgeService : Service() {
         // The bar drawn through accessibility would also show on the lock screen, so it waits for the unlock.
         val f = android.content.IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT) }
         registerReceiver(screen, f) // system broadcasts only, so no exported flag is needed
+        displays().registerDisplayListener(others, main)
     }
+
+    private fun displays() = getSystemService(Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager
+
+    /** A car, cast or recording adds a screen. Android ties windows to a screen, and the bar has gone missing around such a change, so draw it anew. */
+    private val others = object : android.hardware.display.DisplayManager.DisplayListener {
+        override fun onDisplayAdded(id: Int) = changed(id, "another screen connected")
+        override fun onDisplayRemoved(id: Int) = changed(id, "another screen disconnected")
+        override fun onDisplayChanged(id: Int) = Unit
+        private fun changed(id: Int, what: String) {
+            if (id == 0) return
+            main.removeCallbacks(settled); main.postDelayed(settled, 1_000)
+            mended(what)
+        }
+    }
+    private val settled = Runnable { lostBefore = false; place(); look() }
 
     /** False while Android hasn't let this service go to the foreground. */
     private var inFront = false
@@ -62,9 +78,11 @@ class EdgeService : Service() {
         nm.createNotificationChannel(ch)
         val open = PendingIntent.getActivity(this, 1, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val pause = PendingIntent.getService(this, 2, Intent(this, EdgeService::class.java).setAction(PAUSE), PendingIntent.FLAG_IMMUTABLE)
+        val again = PendingIntent.getService(this, 3, Intent(this, EdgeService::class.java).setAction(AGAIN), PendingIntent.FLAG_IMMUTABLE)
         val n = Notification.Builder(this, "edge").setSmallIcon(R.drawable.ic_search)
             .setContentTitle("Edge bar is on").setContentText("Tap to change it").setContentIntent(open)
-            .addAction(Notification.Action.Builder(null, "Hide for a minute", pause).build()).build()
+            .addAction(Notification.Action.Builder(null, "Hide for a minute", pause).build())
+            .addAction(Notification.Action.Builder(null, "Bring the bar back", again).build()).build()
         inFront = try { startForeground(1, n); true } catch (e: RuntimeException) { Log.w("Edgewise", "Not allowed in the foreground yet", e); refused++; false }
         return inFront
     }
@@ -80,6 +98,11 @@ class EdgeService : Service() {
             return START_NOT_STICKY
         }
         if (i?.action == PAUSE) { pausedUntil = System.currentTimeMillis() + 60_000; main.removeCallbacks(back); main.postDelayed(back, 60_000) }
+        if (i?.action == AGAIN) {
+            // The person can't see the bar, whatever Android says. So don't trust the accessibility window until the next restart.
+            mended("you asked for it. It was: $status, ${where()}")
+            pausedUntil = 0L; awayUntil = 0L; trustFailed = true; failure = "you brought the bar back"
+        }
         place()
         look()
         return START_STICKY
@@ -123,7 +146,7 @@ class EdgeService : Service() {
 
     private fun mended(why: String) {
         Log.w("Edgewise", "Put the bar back: $why")
-        edgewise.store.barMended = ("${System.currentTimeMillis()} $why\n" + edgewise.store.barMended).lines().filter { it.isNotBlank() }.take(3).joinToString("\n")
+        edgewise.store.barMended = ("${System.currentTimeMillis()} $why (${displays().displays?.size ?: 1} screens)\n" + edgewise.store.barMended).lines().filter { it.isNotBlank() }.take(6).joinToString("\n")
     }
 
     /** What the bar is hidden for right now, or null when it should show. */
@@ -147,7 +170,7 @@ class EdgeService : Service() {
     @Suppress("DEPRECATION")
     private fun landscape(): Boolean {
         val p = android.graphics.Point()
-        try { (getSystemService(Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager).getDisplay(0)?.getRealSize(p) } catch (e: RuntimeException) { }
+        try { displays().getDisplay(0)?.getRealSize(p) } catch (e: RuntimeException) { }
         return if (p.x == p.y) resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE else p.x > p.y
     }
 
@@ -163,6 +186,8 @@ class EdgeService : Service() {
         main.removeCallbacks(unlocked)
         main.removeCallbacks(watch)
         main.removeCallbacks(probed)
+        displays().unregisterDisplayListener(others)
+        main.removeCallbacks(settled)
         try { unregisterReceiver(screen) } catch (e: IllegalArgumentException) { }
         if (live === this) live = null
         super.onDestroy()
@@ -207,11 +232,19 @@ class EdgeService : Service() {
     // Until this service is in the foreground it needs a window of its own, because only that one counts for being allowed there.
     private fun trusted(): ReachService? = if (edgewise.store.trustedBar && !trustFailed && inFront) ReachService.service else null
 
+    /** Asks for the phone's own screen by name, which also gets that screen's current permission to draw. */
+    private fun onPhone(c: Context): Context = try { displays().getDisplay(0)?.let { c.createDisplayContext(it) } ?: c } catch (e: RuntimeException) { c }
+
+    private lateinit var phone: Context
+
     private fun add(left: Boolean) {
         val s = edgewise.store
         val reach = trusted()
-        val via = (reach?.getSystemService(Context.WINDOW_SERVICE) as? WindowManager) ?: wm
-        val look = Look(this)
+        // Fresh each time: while a car screen is connected, what this service itself knows about screens can be about the wrong one.
+        phone = onPhone(this)
+        wm = phone.getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: wm
+        val via = (reach?.let { onPhone(it) }?.getSystemService(Context.WINDOW_SERVICE) as? WindowManager) ?: wm
+        val look = Look(phone)
         val h = look.dp(s.heightDp)
         val lp = WindowManager.LayoutParams(
             maxOf(look.dp(maxOf(s.touchDp, s.barDp + s.gapDp)), if (s.overBack) minOf(backZone(left) + look.dp(6), look.dp(48)) else 0), h,
@@ -251,7 +284,7 @@ class EdgeService : Service() {
     }
 
     private fun room(h: Int): Int {
-        val m = resources.displayMetrics
+        val m = phone.resources.displayMetrics
         val tall = if (landscape() == m.widthPixels > m.heightPixels) m.heightPixels else m.widthPixels
         return (tall - h).coerceAtLeast(1)
     }
@@ -381,6 +414,7 @@ class EdgeService : Service() {
 
     companion object {
         private var live: EdgeService? = null
+        const val AGAIN = "app.edgewise.AGAIN"
         const val PAUSE = "app.edgewise.PAUSE"
         private const val LOCKED = "Waiting for you to unlock"
 
@@ -392,6 +426,12 @@ class EdgeService : Service() {
                 else if (ReachService.on && ctx.edgewise.store.edgeOn) sync(ctx) // Android brought back only the accessibility service
             }
         }
+
+        /** Where Android says the bar is, to compare with what the person sees. */
+        fun where(): String = live?.bars?.joinToString("; ") { b ->
+            val p = IntArray(2); b.getLocationOnScreen(p)
+            "screen ${b.display?.displayId}, at ${p[0]},${p[1]}, size ${b.width}x${b.height}, ${if (b.windowVisibility == View.VISIBLE) "visible" else "not visible"}"
+        }?.ifEmpty { null } ?: "none"
 
         /** When and why Edgewise last stopped, newest first. Android keeps this list, also from before an update. */
         fun past(ctx: Context): List<String> {
@@ -413,8 +453,8 @@ class EdgeService : Service() {
                     else -> "stopped by the phone"
                 } + (x.description?.takeIf { it.isNotBlank() }?.let { " (${it.take(80)})" } ?: "")
             }.toMutableList()
-            for (mend in ctx.edgewise.store.barMended.lines().map { it.split(" ", limit = 2) }) if (mend.size == 2) l += (mend[0].toLongOrNull() ?: 0L) to "bar put back, because ${mend[1]}"
-            return l.sortedByDescending { it.first }.take(10).map { "${day.format(java.util.Date(it.first))}: ${it.second}" }
+            for (mend in ctx.edgewise.store.barMended.lines().map { it.split(" ", limit = 2) }) if (mend.size == 2) l += (mend[0].toLongOrNull() ?: 0L) to "bar drawn again: ${mend[1]}"
+            return l.sortedByDescending { it.first }.take(14).map { "${day.format(java.util.Date(it.first))}: ${it.second}" }
         }
 
         /** How the bar is shown right now, for the Bar settings page. */
